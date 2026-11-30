@@ -6,7 +6,7 @@ import {
   authenticateRequest,
 } from "../_lib/authHelper.js";
 import { isPartnerAllowed, formatKstDateSlice, formatShortKst, resolveProjectAttribution, summarizeProjectNotes } from "../_lib/crmHelper.js";
-import { notifyQuoteLinkRegistered } from "../_lib/discordHelper.js";
+import { notifyCustomerStatusQuoteRequest, notifyQuoteLinkRegistered } from "../_lib/discordHelper.js";
 
 export default async function handler(req, res) {
   setCors(res);
@@ -151,6 +151,30 @@ export default async function handler(req, res) {
 
       const proj = result.project || {};
       const actorName = auth.user.name || "관리자";
+      if (result.statusChanged) {
+        const normalizedStatus = String(result.status || "").replace(/\s+/g, "");
+        const quoteReqEvent =
+          normalizedStatus === "가견적요청"
+            ? "roughQuoteRequest"
+            : normalizedStatus === "최종견적요청" || normalizedStatus === "최종견적"
+              ? "finalQuoteRequest"
+              : null;
+        if (quoteReqEvent) {
+          await notifyCustomerStatusQuoteRequest({
+            eventType: quoteReqEvent,
+            projectId,
+            customerName: proj.customerName,
+            phone: proj.customerPhone,
+            address: proj.customerAddress,
+            product: proj.product,
+            partnerName: proj.partnerName,
+            ownerName: proj.ownerName,
+            previousStatus: result.previousStatus,
+            status: result.status,
+            userName: actorName,
+          });
+        }
+      }
       if (result.roughQuoteRegistered && result.roughQuoteUrl) {
         await notifyQuoteLinkRegistered({
           projectId,

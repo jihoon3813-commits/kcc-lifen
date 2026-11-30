@@ -1,4 +1,6 @@
-import { isProductionEnv } from "./authHelper.js";
+import { api } from "../../convex/_generated/api.js";
+import { convexClient, isProductionEnv } from "./authHelper.js";
+import { parseNotifyPrefs } from "./notifyPrefsHelper.js";
 import { notifyStaffByMessaging } from "./staffNotificationHelper.js";
 
 export const DISCORD_WEBHOOK_URL =
@@ -266,4 +268,84 @@ export async function notifyQuoteLinkRegistered({
       ],
     })
   );
+}
+
+/**
+ * Notify Discord (when at least one active non-partner user enabled Discord) and SMS
+ * when customer status changes to 가견적요청 or 최종견적(요청).
+ */
+export async function notifyCustomerStatusQuoteRequest({
+  eventType,
+  projectId,
+  customerName,
+  phone,
+  address,
+  product,
+  partnerName,
+  ownerName,
+  previousStatus,
+  status,
+  userName,
+}) {
+  if (eventType !== "roughQuoteRequest" && eventType !== "finalQuoteRequest") {
+    return false;
+  }
+
+  const isFinal = eventType === "finalQuoteRequest";
+  const kindLabel = isFinal ? "최종견적 요청" : "가견적 요청";
+
+  let discordRecipients = [];
+  try {
+    const users = await convexClient.query(api.auth.listUsers, { includeInactive: false });
+    discordRecipients = (users || [])
+      .filter((u) => {
+        if (!u || u.active === false || u.role === "partner") return false;
+        const prefs = parseNotifyPrefs(u.notifyPrefs, u.role);
+        return Boolean(prefs[eventType]?.discord);
+      })
+      .map((u) => u.name || u.username || "담당자");
+  } catch (err) {
+    console.warn("[Customer Status Notify] Failed to load users for Discord prefs:", err?.message || err);
+  }
+
+  const discordPromise =
+    discordRecipients.length > 0
+      ? sendDiscordWebhook(
+          buildEmbed({
+            title: `🔔 [고객상태] ${kindLabel} 상태 변경`,
+            color: isFinal ? 0x7c3aed : 0xea580c,
+            fields: [
+              { name: "고객명", value: customerName || (projectId ? `고객 #${projectId}` : "-") },
+              ...(phone ? [{ name: "연락처", value: phone }] : []),
+              { name: "고객 ID", value: projectId ? `#${projectId}` : "-" },
+              { name: "상태 변경", value: `${previousStatus || "-"} → ${status || kindLabel}` },
+              { name: "관심 상품", value: product || "창호" },
+              { name: "소속 / 파트너", value: partnerName || "직영" },
+              ...(ownerName ? [{ name: "담당자", value: ownerName }] : []),
+              { name: "변경자", value: userName || "관리자" },
+              ...(address ? [{ name: "설치 지역 / 주소", value: address, inline: false }] : []),
+              { name: "디스코드 알림 수신 설정자", value: discordRecipients.join(", "), inline: false },
+            ],
+          })
+        )
+      : Promise.resolve(false);
+
+  const [discordRes] = await Promise.allSettled([
+    discordPromise,
+    notifyStaffByMessaging(eventType, {
+      projectId,
+      customerName,
+      phone,
+      address,
+      product,
+      partnerName,
+      ownerName,
+      previousStatus,
+      status,
+      userName,
+      quoteType: isFinal ? "최종견적요청" : "가견적요청",
+    }),
+  ]);
+
+  return discordRes.status === "fulfilled" ? discordRes.value : false;
 }

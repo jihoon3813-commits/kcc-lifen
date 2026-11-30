@@ -52,6 +52,29 @@ export function buildStaffNotificationMessage(eventType, data = {}) {
     ].join("\n");
   }
 
+  if (eventType === "roughQuoteRequest" || eventType === "finalQuoteRequest") {
+    const isFinal = eventType === "finalQuoteRequest";
+    const kindLabel = isFinal ? "최종견적 요청" : "가견적 요청";
+    const customerLabel = cleanText(
+      data.customerName,
+      data.projectId ? `고객 #${data.projectId}` : "-"
+    );
+    const lines = [
+      `[KCC홈씨씨] ${kindLabel} 상태 변경 안내`,
+      `■ 고객명: ${customerLabel}`,
+      `■ 연락처: ${cleanText(data.phone)}`,
+      `■ 관심상품: ${cleanText(data.product, "창호")}`,
+      `■ 상태변경: ${cleanText(data.previousStatus, "-")} → ${cleanText(data.status, kindLabel)}`,
+      `■ 주소: ${cleanText(data.address)}`,
+      `■ 소속/파트너: ${cleanText(data.partnerName, "직영")}`,
+    ];
+    if (data.ownerName && data.ownerName !== "미배정") {
+      lines.push(`■ 담당자: ${data.ownerName}`);
+    }
+    lines.push(`■ 변경자: ${cleanText(data.userName, "관리자")}`);
+    return lines.join("\n");
+  }
+
   return "";
 }
 
@@ -60,7 +83,14 @@ export function buildStaffNotificationMessage(eventType, data = {}) {
  * Never throws into caller flows.
  */
 export async function notifyStaffByMessaging(eventType, data = {}) {
-  if (eventType !== "newCustomer" && eventType !== "newQuote") return { sent: 0 };
+  if (
+    eventType !== "newCustomer" &&
+    eventType !== "newQuote" &&
+    eventType !== "roughQuoteRequest" &&
+    eventType !== "finalQuoteRequest"
+  ) {
+    return { sent: 0 };
+  }
 
   try {
     const users = await convexClient.query(api.auth.listUsers, { includeInactive: false });
@@ -102,7 +132,15 @@ export async function notifyStaffByMessaging(eventType, data = {}) {
               recipientName: target.name,
               message,
               projectId: data.projectId || data.receiptId || 0,
-              quoteType: data.quoteType || (eventType === "newCustomer" ? "신규고객" : "견적생성"),
+              quoteType:
+                data.quoteType ||
+                (eventType === "newCustomer"
+                  ? "신규고객"
+                  : eventType === "roughQuoteRequest"
+                    ? "가견적요청"
+                    : eventType === "finalQuoteRequest"
+                      ? "최종견적요청"
+                      : "견적생성"),
               product: data.product || "창호",
               totalPrice: data.totalPrice || 0,
               sentBy: "시스템자동알림",
@@ -121,7 +159,15 @@ export async function notifyStaffByMessaging(eventType, data = {}) {
               recipientName: target.name,
               message,
               projectId: data.projectId || data.receiptId || 0,
-              quoteType: data.quoteType || (eventType === "newCustomer" ? "신규고객" : "견적생성"),
+              quoteType:
+                data.quoteType ||
+                (eventType === "newCustomer"
+                  ? "신규고객"
+                  : eventType === "roughQuoteRequest"
+                    ? "가견적요청"
+                    : eventType === "finalQuoteRequest"
+                      ? "최종견적요청"
+                      : "견적생성"),
               product: data.product || "창호",
               totalPrice: data.totalPrice || 0,
               sentBy: "시스템자동알림",

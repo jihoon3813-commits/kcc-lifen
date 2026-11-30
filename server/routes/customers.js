@@ -2,7 +2,7 @@ import express from 'express';
 import { convexClient, api } from '../convex.js';
 import { requireAuth, checkPartnerAccess } from '../middleware/auth.js';
 import { parseQuoteInquiry, resolveProjectAttribution, summarizeProjectNotes } from '../../api/_lib/crmHelper.js';
-import { notifyNewCustomer, notifyQuoteLinkRegistered } from '../../api/_lib/discordHelper.js';
+import { notifyCustomerStatusQuoteRequest, notifyNewCustomer, notifyQuoteLinkRegistered } from '../../api/_lib/discordHelper.js';
 import { sendCustomerReceiptNotification } from '../utils/messagingService.js';
 import { db } from '../db/index.js';
 
@@ -414,6 +414,30 @@ router.patch('/:id', requireAuth, checkPartnerAccess, async (req, res) => {
 
     const proj = result.project || {};
     const actorName = req.user?.name || '관리자';
+    if (result.statusChanged) {
+      const normalizedStatus = String(result.status || '').replace(/\s+/g, '');
+      const quoteReqEvent =
+        normalizedStatus === '가견적요청'
+          ? 'roughQuoteRequest'
+          : normalizedStatus === '최종견적요청' || normalizedStatus === '최종견적'
+            ? 'finalQuoteRequest'
+            : null;
+      if (quoteReqEvent) {
+        await notifyCustomerStatusQuoteRequest({
+          eventType: quoteReqEvent,
+          projectId,
+          customerName: proj.customerName,
+          phone: proj.customerPhone,
+          address: proj.customerAddress,
+          product: proj.product,
+          partnerName: proj.partnerName,
+          ownerName: proj.ownerName,
+          previousStatus: result.previousStatus,
+          status: result.status,
+          userName: actorName,
+        });
+      }
+    }
     if (result.roughQuoteRegistered && result.roughQuoteUrl) {
       await notifyQuoteLinkRegistered({
         projectId,

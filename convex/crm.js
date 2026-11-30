@@ -332,7 +332,11 @@ export const updateProject = mutation({
         product: project.product,
         partnerName: project.partnerName,
         ownerName: patch.ownerName ?? project.ownerName,
+        status: patch.status ?? project.status,
       },
+      previousStatus: project.status,
+      status: patch.status ?? project.status,
+      statusChanged: Boolean(patch.status && patch.status !== project.status),
       roughQuoteRegistered: Boolean(
         args.roughQuoteUrl !== undefined && nextRoughUrl && nextRoughUrl !== prevRoughUrl
       ),

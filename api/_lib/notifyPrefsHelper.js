@@ -1,12 +1,16 @@
 export const DEFAULT_NOTIFY_PREFS = {
   newCustomer: { sms: false, kakao: false },
   newQuote: { sms: false, kakao: false },
+  roughQuoteRequest: { sms: false, discord: false },
+  finalQuoteRequest: { sms: false, discord: false },
 };
 
 function emptyPrefs() {
   return {
     newCustomer: { sms: false, kakao: false },
     newQuote: { sms: false, kakao: false },
+    roughQuoteRequest: { sms: false, discord: false },
+    finalQuoteRequest: { sms: false, discord: false },
   };
 }
 
@@ -35,6 +39,14 @@ export function parseNotifyPrefs(raw, role = "") {
     newQuote: {
       sms: Boolean(obj.newQuote?.sms),
       kakao: Boolean(obj.newQuote?.kakao),
+    },
+    roughQuoteRequest: {
+      sms: Boolean(obj.roughQuoteRequest?.sms),
+      discord: Boolean(obj.roughQuoteRequest?.discord),
+    },
+    finalQuoteRequest: {
+      sms: Boolean(obj.finalQuoteRequest?.sms),
+      discord: Boolean(obj.finalQuoteRequest?.discord),
     },
   };
 }

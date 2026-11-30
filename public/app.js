@@ -150,7 +150,9 @@ function normalizeUserRecord(raw, idx = 0) {
 function parseNotifyPrefsClient(raw, roleCode = '') {
   const empty = {
     newCustomer: { sms: false, kakao: false },
-    newQuote: { sms: false, kakao: false }
+    newQuote: { sms: false, kakao: false },
+    roughQuoteRequest: { sms: false, discord: false },
+    finalQuoteRequest: { sms: false, discord: false }
   };
   if (roleCode === 'partner') return empty;
   let obj = raw;
@@ -166,6 +168,14 @@ function parseNotifyPrefsClient(raw, roleCode = '') {
     newQuote: {
       sms: Boolean(obj.newQuote?.sms),
       kakao: Boolean(obj.newQuote?.kakao)
+    },
+    roughQuoteRequest: {
+      sms: Boolean(obj.roughQuoteRequest?.sms),
+      discord: Boolean(obj.roughQuoteRequest?.discord)
+    },
+    finalQuoteRequest: {
+      sms: Boolean(obj.finalQuoteRequest?.sms),
+      discord: Boolean(obj.finalQuoteRequest?.discord)
     }
   };
 }
@@ -3772,10 +3782,15 @@ function renderUsersSettingsPanel() {
       (np.newCustomer.sms ? 1 : 0) +
       (np.newCustomer.kakao ? 1 : 0) +
       (np.newQuote.sms ? 1 : 0) +
-      (np.newQuote.kakao ? 1 : 0);
+      (np.newQuote.kakao ? 1 : 0) +
+      (np.roughQuoteRequest.discord ? 1 : 0) +
+      (np.roughQuoteRequest.sms ? 1 : 0) +
+      (np.finalQuoteRequest.discord ? 1 : 0) +
+      (np.finalQuoteRequest.sms ? 1 : 0);
     const renderToggle = (ev, ch, chLabel) => {
       const on = Boolean(np[ev]?.[ch]);
-      return `<button type="button" class="notify-toggle-btn ${on ? 'is-on' : ''} ${ch === 'kakao' ? 'is-kakao' : ''}" data-action="toggle-user-notify" data-id="${u.id}" data-username="${esc(u.username)}" data-event="${ev}" data-channel="${ch}" aria-pressed="${on}" title="${chLabel} 알림 ${on ? '해제하기' : '켜기'}"><span>${chLabel}</span><span class="state-pill">${on ? 'ON' : 'OFF'}</span></button>`;
+      const chClass = ch === 'kakao' ? 'is-kakao' : (ch === 'discord' ? 'is-discord' : '');
+      return `<button type="button" class="notify-toggle-btn ${on ? 'is-on' : ''} ${chClass}" data-action="toggle-user-notify" data-id="${u.id}" data-username="${esc(u.username)}" data-event="${ev}" data-channel="${ch}" aria-pressed="${on}" title="${chLabel} 알림 ${on ? '해제하기' : '켜기'}"><span>${chLabel}</span><span class="state-pill">${on ? 'ON' : 'OFF'}</span></button>`;
     };
     const notifyHtml = isPartner
       ? `<div class="menu-perm-wrap"><span class="badge gray">파트너 제외</span><small style="color:var(--muted)">본사 사용자만 수신</small></div>`
@@ -3791,9 +3806,19 @@ function renderUsersSettingsPanel() {
               ${renderToggle('newQuote', 'sms', '문자')}
               ${renderToggle('newQuote', 'kakao', '카톡')}
             </div>
+            <div class="notify-pref-row">
+              <span class="notify-pref-label">가견적 요청</span>
+              ${renderToggle('roughQuoteRequest', 'discord', '디스코드')}
+              ${renderToggle('roughQuoteRequest', 'sms', '문자')}
+            </div>
+            <div class="notify-pref-row">
+              <span class="notify-pref-label">최종견적 요청</span>
+              ${renderToggle('finalQuoteRequest', 'discord', '디스코드')}
+              ${renderToggle('finalQuoteRequest', 'sms', '문자')}
+            </div>
           </div>
           <div class="menu-perm-meta">
-            <span>수신 <b>${activeNotifyCount}</b> / 4개 ${activeNotifyCount ? '활성' : '(전체 해제)'}</span>
+            <span>수신 <b>${activeNotifyCount}</b> / 8개 ${activeNotifyCount ? '활성' : '(전체 해제)'}</span>
             <button type="button" class="menu-mini-link" data-action="test-user-notify" data-id="${u.id}" data-username="${esc(u.username)}" title="등록된 연락처로 테스트 알림 발송">테스트 발송</button>
           </div>
           ${!hasPhone ? '<div class="menu-perm-meta"><span style="color:#dc2626">연락처 미등록 (문자·카톡 수신 불가)</span></div>' : ''}
@@ -3936,7 +3961,9 @@ async function saveUserNotifyPrefsQuick(userId, nextPrefs, customMsg = '', targe
     nextPrefs?.newCustomer?.sms ||
     nextPrefs?.newCustomer?.kakao ||
     nextPrefs?.newQuote?.sms ||
-    nextPrefs?.newQuote?.kakao
+    nextPrefs?.newQuote?.kakao ||
+    nextPrefs?.roughQuoteRequest?.sms ||
+    nextPrefs?.finalQuoteRequest?.sms
   );
   if (hasAnyOn && String(u.phone || '').replace(/\D/g, '').length < 10) {
     toast(`${u.name}님의 연락처(휴대폰 번호)를 먼저 등록해 주세요.`);
@@ -4063,8 +4090,8 @@ function openUserDialog(userId = null, targetUsername = '') {
       <div class="field" style="margin-bottom:0">
         <div class="menu-select-head">
           <div>
-            <label style="margin:0;font-size:13px">문자 · 카톡 알림 수신 설정 (파트너 제외)</label>
-            <p class="field-hint" style="margin:2px 0 0">신규 고객 접수 또는 견적 생성 시 등록된 연락처로 알림을 발송합니다. (파트너 역할은 수신 제외)</p>
+            <label style="margin:0;font-size:13px">문자 · 카톡 · 디스코드 알림 수신 설정 (파트너 제외)</label>
+            <p class="field-hint" style="margin:2px 0 0">신규 고객 접수, 견적 생성, 가견적/최종견적 요청 상태 변경 시 알림을 발송합니다. (파트너 역할은 수신 제외)</p>
           </div>
         </div>
         ${(() => {
@@ -4073,7 +4100,11 @@ function openUserDialog(userId = null, targetUsername = '') {
             ['notify_newCustomer_sms', '신규고객 접수 · 문자', '고객정보 포함 문자(LMS) 발송', np.newCustomer.sms],
             ['notify_newCustomer_kakao', '신규고객 접수 · 카톡', '카카오 알림톡 발송 (추후 템플릿 연동)', np.newCustomer.kakao],
             ['notify_newQuote_sms', '견적 생성 · 문자', '고객정보·금액 포함 문자(LMS) 발송', np.newQuote.sms],
-            ['notify_newQuote_kakao', '견적 생성 · 카톡', '카카오 알림톡 발송 (추후 템플릿 연동)', np.newQuote.kakao]
+            ['notify_newQuote_kakao', '견적 생성 · 카톡', '카카오 알림톡 발송 (추후 템플릿 연동)', np.newQuote.kakao],
+            ['notify_roughQuoteRequest_discord', '가견적 요청 · 디스코드', '상태 변경 시 디스코드 채널 알림', np.roughQuoteRequest.discord],
+            ['notify_roughQuoteRequest_sms', '가견적 요청 · 문자', '상태 변경 시 문자(LMS) 발송', np.roughQuoteRequest.sms],
+            ['notify_finalQuoteRequest_discord', '최종견적 요청 · 디스코드', '상태 변경 시 디스코드 채널 알림', np.finalQuoteRequest.discord],
+            ['notify_finalQuoteRequest_sms', '최종견적 요청 · 문자', '상태 변경 시 문자(LMS) 발송', np.finalQuoteRequest.sms]
           ];
           return `<div class="menu-select-grid">${items.map(([name, title, desc, checked]) => `
             <label class="menu-check-card ${checked ? 'is-checked' : ''}">
@@ -10065,7 +10096,7 @@ case'test-user-notify':{
       break;
     }
     const np = parseNotifyPrefsClient(u.notify_prefs, u.role);
-    const channel = (!np.newCustomer.sms && !np.newQuote.sms && (np.newCustomer.kakao || np.newQuote.kakao)) ? 'kakao' : 'sms';
+    const channel = (!np.newCustomer.sms && !np.newQuote.sms && !np.roughQuoteRequest.sms && !np.finalQuoteRequest.sms && (np.newCustomer.kakao || np.newQuote.kakao)) ? 'kakao' : 'sms';
     const testMsg =
       `[KCC홈씨씨] 관리자 알림 테스트 (${u.name})\n` +
       `■ 고객명: 테스트고객\n` +
@@ -11436,6 +11467,14 @@ case'edit-user':{
       newQuote: {
         sms: Boolean(fd.get('notify_newQuote_sms')),
         kakao: Boolean(fd.get('notify_newQuote_kakao'))
+      },
+      roughQuoteRequest: {
+        discord: Boolean(fd.get('notify_roughQuoteRequest_discord')),
+        sms: Boolean(fd.get('notify_roughQuoteRequest_sms'))
+      },
+      finalQuoteRequest: {
+        discord: Boolean(fd.get('notify_finalQuoteRequest_discord')),
+        sms: Boolean(fd.get('notify_finalQuoteRequest_sms'))
       }
     }, nextRole);
     const payload = {
