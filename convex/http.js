@@ -396,16 +396,62 @@ http.route({
       const body = await req.json().catch(() => ({}));
       const secret = String(req.headers.get("x-bridge-secret") || body?.secret || "").trim();
       const deviceName = typeof body?.deviceName === "string" ? body.deviceName.trim() : undefined;
-      const items = Array.isArray(body?.items)
+      const rawItems = Array.isArray(body?.items)
         ? body.items
         : Array.isArray(body?.messages)
           ? body.messages
           : [];
+      const items = rawItems
+        .map((it) => ({
+          direction: String(it?.direction || "inbound") === "outbound" ? "outbound" : "inbound",
+          phone: String(it?.phone || it?.address || "").trim(),
+          message: String(it?.message || it?.body || "").trim(),
+          timestamp: Number(it?.timestamp || 0) > 0 ? Number(it.timestamp) : undefined,
+        }))
+        .filter((it) => it.phone && it.message);
       const res = await ctx.runMutation(api.smsBridge.syncMessages, {
         secret,
         deviceName,
         count: items.length,
+        items,
       });
+      if (res?.ok && Array.isArray(res.newInboundItems) && res.newInboundItems.length > 0) {
+        const webhookUrl =
+          "https://discordapp.com/api/webhooks/1570707391845240925/iOsaiN4YEZLrVRIlNNN1k1fZvIKTmm3j9IGdQnKGSXVTnRV4K999UeSKbWXYYK0YEV6R";
+        for (const inb of res.newInboundItems.slice(0, 5)) {
+          try {
+            const titleName = inb.customerName
+              ? `${inb.customerName}${inb.projectId ? ` (#${inb.projectId})` : ""}`
+              : inb.phone || "미등록 번호";
+            await fetch(webhookUrl, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                embeds: [
+                  {
+                    title: `📩 [문의관리] 새 문자 문의 수신 · ${titleName}`,
+                    color: 0xef4444,
+                    fields: [
+                      {
+                        name: "고객구분",
+                        value: inb.customerName ? `등록고객 (${inb.customerName})` : "미등록 번호",
+                        inline: true,
+                      },
+                      { name: "발신번호", value: inb.phone || "-", inline: true },
+                      ...(inb.projectId ? [{ name: "고객 ID", value: `#${inb.projectId}`, inline: true }] : []),
+                      { name: "수신 단말", value: deviceName || "010-2666-0883", inline: true },
+                      { name: "문의 내용", value: String(inb.message || "-").slice(0, 500), inline: false },
+                    ],
+                    timestamp: new Date().toISOString(),
+                  },
+                ],
+              }),
+            });
+          } catch {
+            // ignore webhook error
+          }
+        }
+      }
       return new Response(JSON.stringify(res), {
         status: res.ok ? 200 : 401,
         headers: { ...bridgeCorsHeaders, "Content-Type": "application/json" },

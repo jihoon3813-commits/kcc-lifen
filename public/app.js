@@ -749,6 +749,9 @@ async function syncFromServer() {
       db.applications = data.applications;
     }
     syncContractLinkedCustomerStatuses();
+    if (getUserAllowedMenuKeys(getActiveUser()).includes('inquiries')) {
+      loadInquiryThreads({ silent: true });
+    }
     if (prRes.ok) {
       const data = await prRes.json();
       db.products = data.products;
@@ -2108,7 +2111,7 @@ function render(){
     const pendingPayCount=(db.paymentOrders||[]).filter(o=>o.status==='pending').length;
     const isHqAdmin=activeU.role==='hq_admin';
     const rosterList=(userRoster.length?userRoster:(db.users||[]).map((u,i)=>normalizeUserRecord(u,i))).filter(u=>u.active!==false);
-    $('#app').innerHTML=`<div class="app"><div class="sidebar-backdrop ${mobileNavOpen?'open':''}" data-action="close-nav" aria-hidden="true"></div><aside class="sidebar ${mobileNavOpen?'open':''}" id="app-sidebar" aria-label="전체 좌측 메뉴"><div class="brand"><div class="brand-top"><div class="brand-logo-card" style="background:#ffffff;padding:5px 9px;border-radius:6px;display:inline-flex;align-items:center;box-shadow:0 1px 4px rgba(0,0,0,0.18)"><img src="${ADMIN_LOGO_URL}" alt="KCC 홈씨씨" style="height:22px;width:auto;display:block;object-fit:contain"></div><button type="button" class="sidebar-close-btn" data-action="close-nav" aria-label="메뉴 닫기">${icon('close')}</button></div><small style="margin-left:0;margin-top:7px;display:block">CRM WORKSPACE</small></div><div class="workspace"><span>운영 파트너</span><strong>${esc(activeU.org==='라이프앤조이'?'(주)라이프앤조이':activeU.org)}</strong></div><div class="nav-label">WORKSPACE</div><nav>${allowedMenus.map(m=>`<button class="nav-btn ${page===m[0]?'active':''}" data-action="nav" data-page="${m[0]}" title="${m[1]}" aria-label="${m[1]}" ${page===m[0]?'aria-current="page"':''}>${icon(m[2])}<span>${m[1]}</span>${m[0]==='customers'?`<em>${visibleCustomers().length}</em>`:''}${m[0]==='inquiries'&&inquiryTotalUnread>0?`<em class="nav-red-count" title="미확인 문자 문의 ${inquiryTotalUnread}건">${inquiryTotalUnread}</em>`:''}${m[0]==='contracts'&&newSummary.totalNew>0?`<em class="nav-red-count" title="24시간 이내 신규신청 ${newSummary.totalNew}건">${newSummary.totalNew}</em>`:''}${m[0]==='payments'&&pendingPayCount>0?`<em title="결제대기 ${pendingPayCount}건">${pendingPayCount}</em>`:''}</button>`).join('')}</nav><div class="sidebar-bottom"><a class="nav-btn sidebar-home-link" href="/" target="_blank" rel="noopener noreferrer" title="메인페이지 바로가기 (새 창)" aria-label="메인페이지 바로가기">${icon('home')}<span>메인페이지 바로가기</span><em class="sidebar-ext-tag" aria-hidden="true">↗</em></a><div class="sidebar-mobile-user" data-action="my-profile" style="cursor:pointer" title="내 정보 / 비밀번호 수정"><div class="avatar">${esc((activeU.name||'관리').slice(-2))}</div><div><strong>${esc(activeU.name)}</strong><small>${esc(activeU.role_label)} · ${esc(activeU.org)}</small></div></div><div class="sidebar-note"><b><span class="dot"></span>운영 시스템</b>실시간 DB 및 권한 연동 중</div><div class="version"><span>KCC HOMECC</span><span>Ver. 3.0</span></div></div></aside><div class="shell"><header class="topbar"><div class="topbar-left"><button type="button" class="mobile-more-btn ${mobileNavOpen?'active-open':''}" data-action="toggle-nav" aria-controls="app-sidebar" aria-expanded="${mobileNavOpen}" aria-label="좌측 메뉴 더보기">${icon('menu')}<span>더보기</span></button><div class="breadcrumb"><span>${esc(activeU.org)}</span>${icon('chevron')}<b>${current[1]}</b></div>${navSyncing?`<span class="nav-refresh-pill" aria-live="polite">${icon('refresh','sm')}<span>새로고침 중...</span></span>`:''}</div><div class="top-actions">${isHqAdmin?`<select class="role-select" id="role-switch" aria-label="사용자 화면 전환">${rosterList.map(u=>`<option value="${esc(u.username)}" ${u.username===activeU.username?'selected':''}>${esc(u.name)} (${esc(u.role_label)})</option>`).join('')}</select>`:`<div class="header-partner-pill" title="현재 소속 파트너 계정">${icon('building','sm')}<strong>${esc(activeU.org)}</strong><small>(${esc(activeU.role_label)})</small></div>`}<button class="bell" data-action="notifications" aria-label="업무 알림">${icon('bell')}</button><a class="btn sm soft topbar-home-link" href="/" target="_blank" rel="noopener noreferrer" title="메인페이지 새 창에서 열기" style="padding:6px 10px;font-size:12px;gap:4px">${icon('home','sm')}<span>메인페이지</span></a><button type="button" class="btn sm soft ${navSyncing?'is-refreshing':''}" data-action="refresh-data" title="최신 데이터 새로고침" style="padding:6px 10px;font-size:12px;gap:4px">${icon('refresh','sm')}<span>${navSyncing?'새로고침 중':'새로고침'}</span></button><button type="button" class="btn sm soft" data-action="my-profile" title="내 정보 / 비밀번호 수정" style="padding:6px 10px;font-size:12px;gap:4px">${icon('edit','sm')}<span>내 정보</span></button><div class="user" data-action="my-profile" style="cursor:pointer" title="클릭하여 내 정보/비밀번호 수정"><div class="avatar">${esc((activeU.name||'관리').slice(-2))}</div><div><strong>${esc(activeU.name)}</strong><small>${esc(activeU.role_label)}</small></div></div><button type="button" class="btn sm" data-action="logout" title="로그아웃" style="padding:6px 10px;font-size:12px">로그아웃</button></div>${navSyncing?'<div class="nav-refresh-bar" aria-hidden="true"></div>':''}</header><main id="main">${({customers:customersPage,inquiries:inquiriesPage,quotes:quotesPage,contracts:contractsPage,payments:paymentsPage,products:productsPage,partners:partnersPage,stats:statsPage,settings:settingsPage}[page])()}<div class="page-footer"><span>© LIFE & JOY · KCC HOMECC CRM 3.0</span><span>실운영 데이터 연동 시스템</span></div></main><nav class="mobile-bottom-nav" aria-label="모바일 빠른 메뉴" style="grid-template-columns:repeat(${quickTabs.length+1},1fr)">${quickTabs.map(t=>`<button type="button" class="m-tab ${!mobileNavOpen&&page===t[0]?'active':''}" data-action="nav" data-page="${t[0]}" ${page===t[0]?'aria-current="page"':''}>${icon(t[2])}<span>${t[1]}</span>${t[0]==='contracts'&&newSummary.totalNew>0?`<span class="m-red-count">${newSummary.totalNew}</span>`:''}</button>`).join('')}<button type="button" class="m-tab more-trigger ${mobileNavOpen||isSecondaryPage?'active':''} ${mobileNavOpen?'active-open':''}" data-action="toggle-nav" aria-controls="app-sidebar" aria-expanded="${mobileNavOpen}">${icon('grid')}<span>더보기</span></button></nav></div></div>`}
+    $('#app').innerHTML=`<div class="app"><div class="sidebar-backdrop ${mobileNavOpen?'open':''}" data-action="close-nav" aria-hidden="true"></div><aside class="sidebar ${mobileNavOpen?'open':''}" id="app-sidebar" aria-label="전체 좌측 메뉴"><div class="brand"><div class="brand-top"><div class="brand-logo-card" style="background:#ffffff;padding:5px 9px;border-radius:6px;display:inline-flex;align-items:center;box-shadow:0 1px 4px rgba(0,0,0,0.18)"><img src="${ADMIN_LOGO_URL}" alt="KCC 홈씨씨" style="height:22px;width:auto;display:block;object-fit:contain"></div><button type="button" class="sidebar-close-btn" data-action="close-nav" aria-label="메뉴 닫기">${icon('close')}</button></div><small style="margin-left:0;margin-top:7px;display:block">CRM WORKSPACE</small></div><div class="workspace"><span>운영 파트너</span><strong>${esc(activeU.org==='라이프앤조이'?'(주)라이프앤조이':activeU.org)}</strong></div><div class="nav-label">WORKSPACE</div><nav>${allowedMenus.map(m=>`<button class="nav-btn ${page===m[0]?'active':''}" data-action="nav" data-page="${m[0]}" title="${m[1]}" aria-label="${m[1]}" ${page===m[0]?'aria-current="page"':''}>${icon(m[2])}<span>${m[1]}</span>${m[0]==='customers'?`<em>${visibleCustomers().length}</em>`:''}${m[0]==='inquiries'&&inquiryTotalUnread>0?`<em class="nav-red-count" title="미확인 문자 문의 ${inquiryTotalUnread}건">${inquiryTotalUnread}</em>`:''}${m[0]==='contracts'&&newSummary.totalNew>0?`<em class="nav-red-count" title="24시간 이내 신규신청 ${newSummary.totalNew}건">${newSummary.totalNew}</em>`:''}${m[0]==='payments'&&pendingPayCount>0?`<em title="결제대기 ${pendingPayCount}건">${pendingPayCount}</em>`:''}</button>`).join('')}</nav><div class="sidebar-bottom"><a class="nav-btn sidebar-home-link" href="/" target="_blank" rel="noopener noreferrer" title="메인페이지 바로가기 (새 창)" aria-label="메인페이지 바로가기">${icon('home')}<span>메인페이지 바로가기</span><em class="sidebar-ext-tag" aria-hidden="true">↗</em></a><div class="sidebar-mobile-user" data-action="my-profile" style="cursor:pointer" title="내 정보 / 비밀번호 수정"><div class="avatar">${esc((activeU.name||'관리').slice(-2))}</div><div><strong>${esc(activeU.name)}</strong><small>${esc(activeU.role_label)} · ${esc(activeU.org)}</small></div></div><div class="sidebar-note"><b><span class="dot"></span>운영 시스템</b>실시간 DB 및 권한 연동 중</div><div class="version"><span>KCC HOMECC</span><span>Ver. 3.0</span></div></div></aside><div class="shell"><header class="topbar"><div class="topbar-left"><button type="button" class="mobile-more-btn ${mobileNavOpen?'active-open':''}" data-action="toggle-nav" aria-controls="app-sidebar" aria-expanded="${mobileNavOpen}" aria-label="좌측 메뉴 더보기">${icon('menu')}<span>더보기</span></button><div class="breadcrumb"><span>${esc(activeU.org)}</span>${icon('chevron')}<b>${current[1]}</b></div>${navSyncing?`<span class="nav-refresh-pill" aria-live="polite">${icon('refresh','sm')}<span>새로고침 중...</span></span>`:''}</div><div class="top-actions">${isHqAdmin?`<select class="role-select" id="role-switch" aria-label="사용자 화면 전환">${rosterList.map(u=>`<option value="${esc(u.username)}" ${u.username===activeU.username?'selected':''}>${esc(u.name)} (${esc(u.role_label)})</option>`).join('')}</select>`:`<div class="header-partner-pill" title="현재 소속 파트너 계정">${icon('building','sm')}<strong>${esc(activeU.org)}</strong><small>(${esc(activeU.role_label)})</small></div>`}<button class="bell" data-action="notifications" aria-label="업무 알림">${icon('bell')}</button><a class="btn sm soft topbar-home-link" href="/" target="_blank" rel="noopener noreferrer" title="메인페이지 새 창에서 열기" style="padding:6px 10px;font-size:12px;gap:4px">${icon('home','sm')}<span>메인페이지</span></a><button type="button" class="btn sm soft ${navSyncing?'is-refreshing':''}" data-action="refresh-data" title="최신 데이터 새로고침" style="padding:6px 10px;font-size:12px;gap:4px">${icon('refresh','sm')}<span>${navSyncing?'새로고침 중':'새로고침'}</span></button><button type="button" class="btn sm soft" data-action="my-profile" title="내 정보 / 비밀번호 수정" style="padding:6px 10px;font-size:12px;gap:4px">${icon('edit','sm')}<span>내 정보</span></button><div class="user" data-action="my-profile" style="cursor:pointer" title="클릭하여 내 정보/비밀번호 수정"><div class="avatar">${esc((activeU.name||'관리').slice(-2))}</div><div><strong>${esc(activeU.name)}</strong><small>${esc(activeU.role_label)}</small></div></div><button type="button" class="btn sm" data-action="logout" title="로그아웃" style="padding:6px 10px;font-size:12px">로그아웃</button></div>${navSyncing?'<div class="nav-refresh-bar" aria-hidden="true"></div>':''}</header><main id="main">${({customers:customersPage,inquiries:inquiriesPage,quotes:quotesPage,contracts:contractsPage,payments:paymentsPage,products:productsPage,partners:partnersPage,stats:statsPage,settings:settingsPage}[page])()}<div class="page-footer"><span>© LIFE & JOY · KCC HOMECC CRM 3.0</span><span>실운영 데이터 연동 시스템</span></div></main><nav class="mobile-bottom-nav" aria-label="모바일 빠른 메뉴" style="grid-template-columns:repeat(${quickTabs.length+1},1fr)">${quickTabs.map(t=>`<button type="button" class="m-tab ${!mobileNavOpen&&page===t[0]?'active':''}" data-action="nav" data-page="${t[0]}" ${page===t[0]?'aria-current="page"':''}>${icon(t[2])}<span>${t[1]}</span>${t[0]==='inquiries'&&inquiryTotalUnread>0?`<span class="m-red-count">${inquiryTotalUnread}</span>`:''}${t[0]==='contracts'&&newSummary.totalNew>0?`<span class="m-red-count">${newSummary.totalNew}</span>`:''}</button>`).join('')}<button type="button" class="m-tab more-trigger ${mobileNavOpen||isSecondaryPage?'active':''} ${mobileNavOpen?'active-open':''}" data-action="toggle-nav" aria-controls="app-sidebar" aria-expanded="${mobileNavOpen}">${icon('grid')}<span>더보기</span></button></nav></div></div>`}
 function pageHead(title,sub,actions='',eyebrow='WORKSPACE'){const todayLabel=new Date().toLocaleDateString('ko-KR',{year:'numeric',month:'2-digit',day:'2-digit',weekday:'long',timeZone:'Asia/Seoul'});return `<div class="page-head"><div><div class="eyebrow">${eyebrow}</div><h1>${title}</h1><p>${sub}</p></div><div class="head-actions"><span class="date-label">${todayLabel}</span>${actions}</div></div>`}
 function metric(label,value,unit,foot,ic,color='',action='',data=''){return `<${action?'button':'div'} class="metric ${color}" ${action?`data-action="${action}" ${data}`:''}><span class="metric-label">${label}</span><span class="metric-icon">${icon(ic)}</span><strong>${value}<small>${unit}</small></strong><span class="metric-foot">${foot}</span></${action?'button':'div'}>`}
 function getChannelFilterOptions() {
@@ -2324,6 +2327,67 @@ function getFilteredInquiryThreads() {
   });
 }
 
+function updateInquiryNavBadges() {
+  const navBtn = document.querySelector('.nav-btn[data-page="inquiries"]');
+  if (navBtn) {
+    let badgeEl = navBtn.querySelector('.nav-red-count');
+    if (inquiryTotalUnread > 0) {
+      if (!badgeEl) {
+        badgeEl = document.createElement('em');
+        badgeEl.className = 'nav-red-count';
+        navBtn.appendChild(badgeEl);
+      }
+      badgeEl.title = `미확인 문자 문의 ${inquiryTotalUnread}건`;
+      badgeEl.textContent = inquiryTotalUnread > 99 ? '99+' : String(inquiryTotalUnread);
+    } else if (badgeEl) {
+      badgeEl.remove();
+    }
+  }
+  const mTab = document.querySelector('.m-tab[data-page="inquiries"]');
+  if (mTab) {
+    let mBadge = mTab.querySelector('.m-red-count');
+    if (inquiryTotalUnread > 0) {
+      if (!mBadge) {
+        mBadge = document.createElement('span');
+        mBadge.className = 'm-red-count';
+        mTab.appendChild(mBadge);
+      }
+      mBadge.textContent = inquiryTotalUnread > 99 ? '99+' : String(inquiryTotalUnread);
+    } else if (mBadge) {
+      mBadge.remove();
+    }
+  }
+  const allTab = document.querySelector('[data-action="inquiry-filter"][data-value="all"]');
+  if (allTab) allTab.textContent = `전체 (${inquiryThreads.length})`;
+  const unreadTab = document.querySelector('[data-action="inquiry-filter"][data-value="unread"]');
+  if (unreadTab) unreadTab.textContent = `미확인${inquiryTotalUnread > 0 ? ` (${inquiryTotalUnread})` : ''}`;
+}
+
+function renderInquiryThreadItemHtml(t) {
+  const cust = findCustomerByPhone(t.phone);
+  const accessibleCust = cust ? accessibleC(cust.id) : null;
+  const isActive = !inquiryNewPhoneMode && inquirySelectedPhone === t.phone;
+  const unread = Number(t.unreadCount || 0);
+  const titleName = accessibleCust ? accessibleCust.name : (cust ? cust.name : (t.displayPhone || t.phone));
+  const subPhone = (accessibleCust || cust) ? (t.displayPhone || formatPhoneNumber(t.phone)) : '미등록 번호';
+  const previewPrefix = t.lastDirection === 'outbound' ? '나: ' : '';
+  return `<button type="button" class="inquiry-thread-item ${isActive ? 'active' : ''} ${unread > 0 ? 'has-unread' : ''}" data-action="inquiry-select" data-phone="${esc(t.phone)}">
+    <div class="inquiry-thread-top">
+      <div class="inquiry-thread-title">
+        <strong>${esc(titleName)}</strong>
+        ${unread > 0 ? `<span class="badge red" style="font-size:10px;padding:1px 6px">새 문의</span>` : ''}
+        ${accessibleCust ? `<span class="badge blue" style="font-size:10px;padding:1px 6px">등록고객</span>` : (cust ? `<span class="badge gray" style="font-size:10px;padding:1px 6px">고객</span>` : `<span class="badge gray" style="font-size:10px;padding:1px 6px">미등록</span>`)}
+      </div>
+      <span class="inquiry-thread-time">${esc(formatInquiryShortDateTime(t.lastTimestamp))}</span>
+    </div>
+    <div class="inquiry-thread-sub">${esc(subPhone)}${accessibleCust?.stage ? ` · ${esc(accessibleCust.stage)}` : ''}</div>
+    <div class="inquiry-thread-bottom">
+      <span class="inquiry-thread-preview">${esc(previewPrefix + (t.lastMessage || ''))}</span>
+      ${unread > 0 ? `<span class="inquiry-unread-pill">${unread > 99 ? '99+' : unread}</span>` : ''}
+    </div>
+  </button>`;
+}
+
 function renderInquiryThreadListHtml() {
   const list = getFilteredInquiryThreads();
   if (inquiryLoadingThreads && !inquiryThreads.length) {
@@ -2332,29 +2396,21 @@ function renderInquiryThreadListHtml() {
   if (!list.length) {
     return '<div class="inquiry-empty-list">표시할 문자 문의 내역이 없습니다.<br><small>010-2666-0883 번호로 문자가 수신되면 자동으로 표시됩니다.</small></div>';
   }
-  return list.map(t => {
-    const cust = findCustomerByPhone(t.phone);
-    const accessibleCust = cust ? accessibleC(cust.id) : null;
-    const isActive = !inquiryNewPhoneMode && inquirySelectedPhone === t.phone;
-    const unread = Number(t.unreadCount || 0);
-    const titleName = accessibleCust ? accessibleCust.name : (cust ? cust.name : (t.displayPhone || t.phone));
-    const subPhone = (accessibleCust || cust) ? (t.displayPhone || formatPhoneNumber(t.phone)) : '미등록 번호';
-    const previewPrefix = t.lastDirection === 'outbound' ? '나: ' : '';
-    return `<button type="button" class="inquiry-thread-item ${isActive ? 'active' : ''} ${unread > 0 ? 'has-unread' : ''}" data-action="inquiry-select" data-phone="${esc(t.phone)}">
-      <div class="inquiry-thread-top">
-        <div class="inquiry-thread-title">
-          <strong>${esc(titleName)}</strong>
-          ${accessibleCust ? `<span class="badge blue" style="font-size:10px;padding:1px 6px">등록고객</span>` : (cust ? `<span class="badge gray" style="font-size:10px;padding:1px 6px">고객</span>` : `<span class="badge gray" style="font-size:10px;padding:1px 6px">미등록</span>`)}
-        </div>
-        <span class="inquiry-thread-time">${esc(formatInquiryShortDateTime(t.lastTimestamp))}</span>
-      </div>
-      <div class="inquiry-thread-sub">${esc(subPhone)}${accessibleCust?.stage ? ` · ${esc(accessibleCust.stage)}` : ''}</div>
-      <div class="inquiry-thread-bottom">
-        <span class="inquiry-thread-preview">${esc(previewPrefix + (t.lastMessage || ''))}</span>
-        ${unread > 0 ? `<span class="inquiry-unread-pill">${unread > 99 ? '99+' : unread}</span>` : ''}
-      </div>
-    </button>`;
-  }).join('');
+  if (inquiryFilter === 'unread') {
+    return list.map(renderInquiryThreadItemHtml).join('');
+  }
+  const unreadList = list.filter(t => Number(t.unreadCount || 0) > 0);
+  const readList = list.filter(t => Number(t.unreadCount || 0) === 0);
+  if (!unreadList.length) {
+    return list.map(renderInquiryThreadItemHtml).join('');
+  }
+  let html = `<div class="inquiry-list-group is-unread"><span>미확인 새 문의</span><em>${unreadList.length}건</em></div>`;
+  html += unreadList.map(renderInquiryThreadItemHtml).join('');
+  if (readList.length) {
+    html += `<div class="inquiry-list-group"><span>확인된 대화</span><em>${readList.length}건</em></div>`;
+    html += readList.map(renderInquiryThreadItemHtml).join('');
+  }
+  return html;
 }
 
 function renderInquiryMessagesHtml() {
@@ -2425,7 +2481,9 @@ async function loadInquiryThreads({ silent = false } = {}) {
       if (listEl) listEl.innerHTML = renderInquiryThreadListHtml();
       const hbEl = $('#inquiry-bridge-status');
       if (hbEl) hbEl.innerHTML = renderInquiryBridgeStatusHtml();
+      updateInquiryNavBadges();
     } else if (prevUnread !== inquiryTotalUnread) {
+      updateInquiryNavBadges();
       if (!isUserInteractingWithForm()) render();
     }
   } catch {
@@ -2470,6 +2528,7 @@ async function loadInquiryMessages(phone, { silent = false, markRead = true } = 
       inquiryTotalUnread = inquiryThreads.reduce((s, t) => s + Number(t.unreadCount || 0), 0);
       const listEl = $('#inquiry-thread-list');
       if (listEl) listEl.innerHTML = renderInquiryThreadListHtml();
+      updateInquiryNavBadges();
       apiFetch('/api/sms-bridge/mark-read', {
         method: 'POST',
         body: JSON.stringify({ phone: norm })

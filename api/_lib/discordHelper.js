@@ -349,3 +349,31 @@ export async function notifyCustomerStatusQuoteRequest({
 
   return discordRes.status === "fulfilled" ? discordRes.value : false;
 }
+
+/**
+ * Notify Discord when a new inbound SMS inquiry is synced to 문의관리.
+ */
+export async function notifyInboundSmsInquiry({
+  phone,
+  customerName,
+  projectId,
+  message,
+  deviceName,
+}) {
+  const titleName = customerName
+    ? `${customerName}${projectId ? ` (#${projectId})` : ""}`
+    : phone || "미등록 번호";
+  return sendDiscordWebhook(
+    buildEmbed({
+      title: `📩 [문의관리] 새 문자 문의 수신 · ${titleName}`,
+      color: 0xef4444,
+      fields: [
+        { name: "고객구분", value: customerName ? `등록고객 (${customerName})` : "미등록 번호" },
+        { name: "발신번호", value: phone || "-" },
+        ...(projectId ? [{ name: "고객 ID", value: `#${projectId}` }] : []),
+        { name: "수신 단말", value: deviceName || "010-2666-0883" },
+        { name: "문의 내용", value: message || "-", inline: false },
+      ],
+    })
+  );
+}
