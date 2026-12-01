@@ -6838,13 +6838,17 @@ const partnerOpts = [...new Set(['직영', ...db.partners.map(p => p.name), c.pa
 const partnerFieldHtml = !isPUser
   ? selectField('소속 파트너', 'detail-partner', partnerOpts, c.partner || '직영')
   : `<div class="field"><label for="detail-partner">소속 파트너</label><input class="input" id="detail-partner" value="${esc(c.partner || '직영')}" disabled></div>`;
+const rawAddr = String(c.address || '').trim();
+const addrMatch = rawAddr.match(/^(.+?\([^)]+\))\s+(.+)$/);
+const addrBase = addrMatch ? addrMatch[1] : rawAddr;
+const addrDetail = addrMatch ? addrMatch[2] : '';
 const adminQuoteEditorSideBtn = isHqAdminUser() ? btn('견적등록 바로가기', 'go-quote-editor', 'plus', 'primary sm block', `data-id="${id}"`) : '';
 const adminQuoteEditorFooterBtn = isHqAdminUser() ? btn('견적등록 바로가기', 'go-quote-editor', 'plus', 'sm soft', `data-id="${id}"`) : '';
 const quoteShortcutBtn = isPartnerUser() ? btn('본사 견적 요청', 'request-quote', 'plus', 'soft sm', `data-id="${id}"`) : '';
 const quoteSideShortcutBtn = isPartnerUser() ? btn('본사 견적 요청', 'request-quote', 'plus', 'primary sm block', `data-id="${id}"`) : '';
 const displayCustCh = getCustomerChannel(c);
 const chDatalist = `<datalist id="ad-channel-presets">${AD_CHANNEL_PRESETS.map(p => `<option value="${esc(p)}"></option>`).join('')}<option value="직접등록"></option></datalist>`;
-const body=`<div class="customer-detail" data-detail-tab="${tab}"><div class="mobile-cust-strip">${badge(c.status)}${c.label!=='일반'?badge(c.label,c.label==='긴급'?'red':c.label==='완료'?'green':'orange'):''}<span>담당 ${esc(c.owner)}</span>${c.measure?`<span>· 실측 ${esc(c.measure.slice(5))}</span>`:''}<div style="margin-left:auto;display:flex;gap:6px;align-items:center"><button type="button" class="link-chip" data-action="detail-tab" data-value="${tab==='manage'?'notes':'manage'}" data-id="${id}">${tab==='manage'?'상담이력 보기':'상태·링크 변경'}</button></div></div><div class="tabs mobile-detail-tabs">${[['notes','상담이력'],['feedback','피드백'],['quotes','견적'],['contract','계약·결제'],['files','공사자료'],['manage','상태·링크'],['history','히스토리']].map(([v,l])=>`<button class="tab ${tab===v?'active':''}" data-action="detail-tab" data-value="${v}" data-id="${id}">${l}${renderCustomerDetailTabBadgeHtml(c,v)}</button>`).join('')}</div><aside class="detail-side"><div class="detail-box"><h4>${icon('edit')}고객 기본정보</h4>${field('고객명','detail-name',c.name||'')}${field('연락처','detail-phone',c.phone||'','tel')}<div class="field"><label for="detail-address">공사 주소</label><div style="display:flex;gap:6px;align-items:center"><input class="input" id="detail-address" name="detail-address" type="text" value="${esc(c.address||'')}" style="flex:1;min-width:0"><button type="button" class="btn secondary sm" data-action="search-detail-address" style="white-space:nowrap;flex-shrink:0">${icon('search','sm')} 검색</button></div><div id="detail-addr-search-wrap" hidden style="margin-top:8px;border:1px solid #cbd5e1;border-radius:8px;overflow:hidden;background:#fff"><div style="display:flex;justify-content:space-between;align-items:center;padding:6px 10px;background:#f8fafc;border-bottom:1px solid #e2e8f0;font-size:12px;font-weight:600;color:#334155"><span>주소 검색</span><button type="button" class="btn sm soft" data-action="close-detail-addr-search">닫기</button></div><div id="detail-addr-search-body" style="width:100%;height:320px"></div></div></div>${selectField('상품군','detail-product',productOpts,c.product||'창호')}${partnerFieldHtml}</div><div class="detail-box"><h4>${icon('settings')}상태 및 담당자</h4>${selectField('진행구분','detail-status',[...new Set([...getStageNames(),c.status].filter(Boolean))],c.status)}${selectField('진행라벨','detail-label',db.labels.map(l=>l.name),c.label)}${selectField('담당 관리자','detail-owner',getHqOwnerOptions(c.owner),c.owner)}<div class="field"><label for="detail-source" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">유입경로 (채널) <span class="ch-pill ${channelTone(displayCustCh)}">${esc(displayCustCh)}</span></label><input class="input" id="detail-source" name="detail-source" list="ad-channel-presets" value="${esc(displayCustCh)}">${chDatalist}</div>${field('유입 광고캠페인 / 링크명','detail-ad-campaign',c.adCampaign||'')}</div><div class="detail-box"><h4>${icon('calendar')}일정 관리</h4>${field('실측 예정일','detail-measure',c.measure,'date')}${field('시공 예정일','detail-build',c.build,'date')}</div><div class="detail-box links"><h4>${icon('link')}견적 링크 · 내관도</h4><div style="display:flex;flex-direction:column;gap:8px">${quoteLinkSideRow('가견적',c.roughQuoteUrl,'rough-quote-link',id,canEditQuoteLinks)}${quoteLinkSideRow('최종견적',c.finalQuoteUrl,'final-quote-link',id,canEditQuoteLinks)}${linkRow('내관도',c.drawing,'drawing',id,'내관도 관리')}</div></div><div class="detail-box links"><h4>${icon('file')}모바일 견적서</h4><div style="display:flex;flex-direction:column;gap:8px">${quoteSideShortcutBtn}${mobileQuoteSideRow('가견적','가견적',c.roughQuote,id)}${mobileQuoteSideRow('최종견적','최종견적',c.finalQuote,id)}${adminQuoteEditorSideBtn}</div></div><div class="cust-side-actions">${btn('변경사항 저장','save-customer','check','primary block',`data-id="${id}"`)}${custContracts.length?btn('계약관리에서 보기','go-customer-contracts','external','soft block',`data-id="${id}"`):''}</div></aside><section class="detail-center"><div class="tabs desktop-detail-tabs">${[['notes','상담이력'],['feedback','피드백'],['quotes','견적'],['contract','계약·결제'],['files','공사자료']].map(([v,l])=>`<button class="tab ${tab===v?'active':''}" data-action="detail-tab" data-value="${v}" data-id="${id}">${l}${renderCustomerDetailTabBadgeHtml(c,v)}</button>`).join('')}</div><div class="detail-content">${content}</div>${['notes','feedback'].includes(tab)?`<form class="note-compose" data-submit="note" data-id="${id}" data-type="${tab}"><div class="compose-top"><span>작성자 ${esc(getActiveUser().name)}</span><label><input type="checkbox" name="important"> 중요</label></div><div class="compose-box"><textarea name="note" placeholder="${tab==='notes'?'상담 내용과 다음 진행사항을 기록하세요.':'영업지원팀 피드백을 기록하세요.'}" aria-label="상담 내용" required></textarea><button type="submit" class="btn primary" aria-label="기록 등록">${icon('send')}</button></div></form>`:''}</section><aside class="detail-history">${renderCustomerHistoryHtml(c,displayCustCh)}</aside></div>`;
+const body=`<div class="customer-detail" data-detail-tab="${tab}"><div class="mobile-cust-strip">${badge(c.status)}${c.label!=='일반'?badge(c.label,c.label==='긴급'?'red':c.label==='완료'?'green':'orange'):''}<span>담당 ${esc(c.owner)}</span>${c.measure?`<span>· 실측 ${esc(c.measure.slice(5))}</span>`:''}<div style="margin-left:auto;display:flex;gap:6px;align-items:center"><button type="button" class="link-chip" data-action="detail-tab" data-value="${tab==='manage'?'notes':'manage'}" data-id="${id}">${tab==='manage'?'상담이력 보기':'상태·링크 변경'}</button></div></div><div class="tabs mobile-detail-tabs">${[['notes','상담이력'],['feedback','피드백'],['quotes','견적'],['contract','계약·결제'],['files','공사자료'],['manage','상태·링크'],['history','히스토리']].map(([v,l])=>`<button class="tab ${tab===v?'active':''}" data-action="detail-tab" data-value="${v}" data-id="${id}">${l}${renderCustomerDetailTabBadgeHtml(c,v)}</button>`).join('')}</div><aside class="detail-side"><div class="detail-box"><h4>${icon('edit')}고객 기본정보</h4>${field('고객명','detail-name',c.name||'')}${field('연락처','detail-phone',c.phone||'','tel')}<div class="field"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><label for="detail-address" style="margin-bottom:0">공사 주소 (기본)</label><button type="button" class="btn secondary sm" data-action="search-detail-address" style="white-space:nowrap">${icon('search','sm')} 주소 검색</button></div><textarea class="input" id="detail-address" name="detail-address" rows="2" placeholder="주소 검색 버튼을 누르거나 직접 입력하세요." style="resize:vertical;min-height:54px;line-height:1.45">${esc(addrBase)}</textarea></div><div class="field"><label for="detail-address-detail">상세 주소 (동·호수 등)</label><input class="input" id="detail-address-detail" name="detail-address-detail" type="text" value="${esc(addrDetail)}" placeholder="예: 101동 1202호, 단독주택 2층 등"></div>${selectField('상품군','detail-product',productOpts,c.product||'창호')}${partnerFieldHtml}</div><div class="detail-box"><h4>${icon('settings')}상태 및 담당자</h4>${selectField('진행구분','detail-status',[...new Set([...getStageNames(),c.status].filter(Boolean))],c.status)}${selectField('진행라벨','detail-label',db.labels.map(l=>l.name),c.label)}${selectField('담당 관리자','detail-owner',getHqOwnerOptions(c.owner),c.owner)}<div class="field"><label for="detail-source" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">유입경로 (채널) <span class="ch-pill ${channelTone(displayCustCh)}">${esc(displayCustCh)}</span></label><input class="input" id="detail-source" name="detail-source" list="ad-channel-presets" value="${esc(displayCustCh)}">${chDatalist}</div>${field('유입 광고캠페인 / 링크명','detail-ad-campaign',c.adCampaign||'')}</div><div class="detail-box"><h4>${icon('calendar')}일정 관리</h4>${field('실측 예정일','detail-measure',c.measure,'date')}${field('시공 예정일','detail-build',c.build,'date')}</div><div class="detail-box links"><h4>${icon('link')}견적 링크 · 내관도</h4><div style="display:flex;flex-direction:column;gap:8px">${quoteLinkSideRow('가견적',c.roughQuoteUrl,'rough-quote-link',id,canEditQuoteLinks)}${quoteLinkSideRow('최종견적',c.finalQuoteUrl,'final-quote-link',id,canEditQuoteLinks)}${linkRow('내관도',c.drawing,'drawing',id,'내관도 관리')}</div></div><div class="detail-box links"><h4>${icon('file')}모바일 견적서</h4><div style="display:flex;flex-direction:column;gap:8px">${quoteSideShortcutBtn}${mobileQuoteSideRow('가견적','가견적',c.roughQuote,id)}${mobileQuoteSideRow('최종견적','최종견적',c.finalQuote,id)}${adminQuoteEditorSideBtn}</div></div><div class="cust-side-actions">${btn('변경사항 저장','save-customer','check','primary block',`data-id="${id}"`)}${custContracts.length?btn('계약관리에서 보기','go-customer-contracts','external','soft block',`data-id="${id}"`):''}</div></aside><section class="detail-center"><div class="tabs desktop-detail-tabs">${[['notes','상담이력'],['feedback','피드백'],['quotes','견적'],['contract','계약·결제'],['files','공사자료']].map(([v,l])=>`<button class="tab ${tab===v?'active':''}" data-action="detail-tab" data-value="${v}" data-id="${id}">${l}${renderCustomerDetailTabBadgeHtml(c,v)}</button>`).join('')}</div><div class="detail-content">${content}</div>${['notes','feedback'].includes(tab)?`<form class="note-compose" data-submit="note" data-id="${id}" data-type="${tab}"><div class="compose-top"><span>작성자 ${esc(getActiveUser().name)}</span><label><input type="checkbox" name="important"> 중요</label></div><div class="compose-box"><textarea name="note" placeholder="${tab==='notes'?'상담 내용과 다음 진행사항을 기록하세요.':'영업지원팀 피드백을 기록하세요.'}" aria-label="상담 내용" required></textarea><button type="submit" class="btn primary" aria-label="기록 등록">${icon('send')}</button></div></form>`:''}</section><aside class="detail-history">${renderCustomerHistoryHtml(c,displayCustCh)}</aside></div>`;
 const detailFooter = `<small>고객 상태: ${badge(c.status)}${custContracts.length ? ` · 계약 <b>${custContracts.length}건</b>` : ''} · ${esc(c.product)} · ${esc(c.partner)}</small>${custContracts.length ? btn('계약관리 이동', 'go-customer-contracts', 'external', 'sm soft', `data-id="${id}"`) : ''}${quoteShortcutBtn}${adminQuoteEditorFooterBtn}${c.quote ? btn('모바일 견적 미리보기', 'preview', 'eye', 'sm soft', `data-id="${id}"`) : ''}${btn('닫기', 'close', '', 'sm')}`;
 openDialog(`${esc(c.name)} <span style="font-size:11px;font-weight:400;color:#91a6c9;margin-left:8px">No. ${c.id}</span>`,body,detailFooter,'wide',`${esc(c.phone)}　｜　${esc(c.address)}`,true);detailId=c.id;detailTab=tab;
 if (!wasAlreadyOpen) loadCustomerDetail(c.id);
@@ -6879,17 +6883,35 @@ function loadDaumPostcodeScript() {
   return _daumPostcodePromise;
 }
 
+function closeAddressSearchModal() {
+  const modal = document.getElementById('addr-search-modal');
+  if (modal) modal.remove();
+}
+
 async function openCustomerAddressSearch(
   targetBaseId = 'cust-address-base',
-  wrapId = 'cust-addr-search-wrap',
-  bodyId = 'cust-addr-search-body',
   focusAfterId = 'cust-address-detail'
 ) {
-  const wrap = document.getElementById(wrapId);
-  const body = document.getElementById(bodyId);
-  if (!wrap || !body) return;
-  wrap.hidden = false;
-  body.innerHTML = '<div style="padding:24px;text-align:center;font-size:13px;color:#64748b">주소 검색창을 불러오는 중입니다...</div>';
+  closeAddressSearchModal();
+  const modal = document.createElement('div');
+  modal.id = 'addr-search-modal';
+  modal.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(15,23,42,.55);display:flex;align-items:center;justify-content:center;padding:16px';
+  modal.innerHTML = `<div style="width:min(540px,94vw);background:#fff;border-radius:14px;box-shadow:0 24px 60px rgba(15,23,42,.28);overflow:hidden;border:1px solid #e2e8f0" role="dialog" aria-modal="true" aria-label="주소 검색">
+    <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 16px;background:#17243c;color:#fff">
+      <strong style="font-size:14px;font-weight:700">주소 검색</strong>
+      <button type="button" class="btn sm" data-action="close-addr-search-modal" style="background:rgba(255,255,255,.15);color:#fff;border:0">닫기</button>
+    </div>
+    <div id="addr-search-modal-body" style="width:100%;height:460px;background:#fff">
+      <div style="padding:32px;text-align:center;font-size:13px;color:#64748b">주소 검색창을 불러오는 중입니다...</div>
+    </div>
+  </div>`;
+  modal.addEventListener('click', (ev) => {
+    if (ev.target === modal) closeAddressSearchModal();
+  });
+  document.body.appendChild(modal);
+
+  const body = document.getElementById('addr-search-modal-body');
+  if (!body) return;
   try {
     await loadDaumPostcodeScript();
     body.innerHTML = '';
@@ -6898,15 +6920,14 @@ async function openCustomerAddressSearch(
       height: '100%',
       oncomplete: (data) => {
         const zone = data.zonecode ? `[${data.zonecode}] ` : '';
-        const road = data.roadAddress || '';
-        const jibun = data.jibunAddress || data.autoJibunAddress || '';
+        const road = (data.roadAddress || '').trim();
         const extraParts = [];
         if (data.bname && /[동|로|가]$/.test(data.bname)) extraParts.push(data.bname);
         if (data.buildingName) extraParts.push(data.buildingName);
         const extra = extraParts.length ? ` (${extraParts.join(', ')})` : '';
-        const roadFull = `${zone}${road}${extra}`.trim();
-        const jibunFull = `${zone}${jibun}${extra}`.trim();
-        const primary = roadFull || jibunFull;
+        const primary = road
+          ? `${zone}${road}${extra}`.trim()
+          : `${zone}${(data.jibunAddress || data.autoJibunAddress || '').trim()}${extra}`.trim();
 
         const baseInput = document.getElementById(targetBaseId);
         const focusInput = focusAfterId ? document.getElementById(focusAfterId) : null;
@@ -6916,12 +6937,12 @@ async function openCustomerAddressSearch(
           infoBox.hidden = true;
           infoBox.innerHTML = '';
         }
-        wrap.hidden = true;
+        closeAddressSearchModal();
         if (focusInput) focusInput.focus();
       }
     }).embed(body);
   } catch (err) {
-    wrap.hidden = true;
+    closeAddressSearchModal();
     toast((err && err.message) || '주소 검색을 열 수 없습니다. 직접 입력해 주세요.');
   }
 }
@@ -9131,7 +9152,7 @@ document.addEventListener('click',async e=>{
   const el=e.target.closest('[data-action]');
   if(!el)return;
   const a=el.dataset.action,id=el.dataset.id,v=el.dataset.value;
-switch(a){case'toggle-nav':setMobileNav(!mobileNavOpen);break;case'close-nav':setMobileNav(false);break;case'refresh-data':{const seq=++navSyncSeq;navSyncing=true;render();syncFromServer().then(()=>{if(seq!==navSyncSeq)return;navSyncing=false;render();toast('최신 서버 데이터를 불러왔습니다.');}).catch(()=>{if(seq!==navSyncSeq)return;navSyncing=false;render();});break;}case'nav':{setMobileNav(false);page=el.dataset.page;selected.clear();selectedQuotes.clear();const seq=++navSyncSeq;navSyncing=true;render();window.scrollTo(0,0);if(page==='inquiries'){loadInquiryThreads();}syncFromServer().then(()=>{if(seq!==navSyncSeq)return;navSyncing=false;render();if(page==='stats')refreshAnalytics();if(page==='inquiries')loadInquiryThreads({silent:true});toast('최신 서버 데이터를 새로고침했습니다.');}).catch(()=>{if(seq!==navSyncSeq)return;navSyncing=false;render();});break;}case'close':closeDialog();break;case'customer':openCustomer(id);break;case'inquiry-select':{const phone=el.dataset.phone||'';if(phone){inquiryNewPhoneMode=false;inquirySelectedPhone=phone;render();loadInquiryMessages(phone,{silent:false,markRead:true});}break;}case'inquiry-filter':{inquiryFilter=v||'all';const listEl=$('#inquiry-thread-list');if(listEl)listEl.innerHTML=renderInquiryThreadListHtml();$$('[data-action="inquiry-filter"]').forEach(b=>b.classList.toggle('primary',b.dataset.value===inquiryFilter));break;}case'inquiry-refresh':{loadInquiryThreads({silent:false});if(inquirySelectedPhone&&!inquiryNewPhoneMode)loadInquiryMessages(inquirySelectedPhone,{silent:false,markRead:true});toast('문자 내역을 동기화했습니다.');break;}case'inquiry-new':{inquiryNewPhoneMode=true;inquiryNewPhoneInput='';render();const inp=$('#inquiry-new-phone');if(inp)inp.focus();break;}case'inquiry-send':{sendInquirySms();break;}case'new-customer':openNewCustomer();break;case'open-daangn-sync':openDaangnSyncDialog();break;case'run-daangn-sheet-sync':runDaangnSheetSync();break;case'copy-daangn-apps-script':{const code=getDaangnAppsScriptCode();if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(code).then(()=>toast('Apps Script 코드가 클립보드에 복사되었습니다.'));}else{const ta=document.getElementById('daangn-apps-script-box');if(ta){ta.select();document.execCommand('copy');toast('Apps Script 코드가 복사되었습니다.');}}break;}case'search-cust-address':openCustomerAddressSearch();break;case'close-cust-addr-search':{const w=document.getElementById('cust-addr-search-wrap');if(w)w.hidden=true;break;}case'search-detail-address':openCustomerAddressSearch('detail-address','detail-addr-search-wrap','detail-addr-search-body','detail-address');break;case'close-detail-addr-search':{const w=document.getElementById('detail-addr-search-wrap');if(w)w.hidden=true;break;}case'use-cust-addr-variant':{const inp=document.getElementById('cust-address-base');if(inp&&v){inp.value=v;const det=document.getElementById('cust-address-detail');if(det)det.focus();}break;}case'customer-tab':customerTab=v;render();break;case'filter-all':stageFilter='';customerTab='all';render();break;case'filter-stage':stageFilter=v;customerTab='all';render();break;case'reset-filters':query='';stageFilter='';productFilter='';partnerFilter='';sourceFilter='';linkFilter='';periodFilter='all';customerTab='all';render();break;case'clear-link-filter':linkFilter='';render();break;case'go-products-links':page='products';render();window.scrollTo(0,0);break;case'product-link-cat':productLinkCatFilter=v||'all';render();break;case'jump-link-customers':{
+switch(a){case'toggle-nav':setMobileNav(!mobileNavOpen);break;case'close-nav':setMobileNav(false);break;case'refresh-data':{const seq=++navSyncSeq;navSyncing=true;render();syncFromServer().then(()=>{if(seq!==navSyncSeq)return;navSyncing=false;render();toast('최신 서버 데이터를 불러왔습니다.');}).catch(()=>{if(seq!==navSyncSeq)return;navSyncing=false;render();});break;}case'nav':{setMobileNav(false);page=el.dataset.page;selected.clear();selectedQuotes.clear();const seq=++navSyncSeq;navSyncing=true;render();window.scrollTo(0,0);if(page==='inquiries'){loadInquiryThreads();}syncFromServer().then(()=>{if(seq!==navSyncSeq)return;navSyncing=false;render();if(page==='stats')refreshAnalytics();if(page==='inquiries')loadInquiryThreads({silent:true});toast('최신 서버 데이터를 새로고침했습니다.');}).catch(()=>{if(seq!==navSyncSeq)return;navSyncing=false;render();});break;}case'close':closeDialog();break;case'customer':openCustomer(id);break;case'inquiry-select':{const phone=el.dataset.phone||'';if(phone){inquiryNewPhoneMode=false;inquirySelectedPhone=phone;render();loadInquiryMessages(phone,{silent:false,markRead:true});}break;}case'inquiry-filter':{inquiryFilter=v||'all';const listEl=$('#inquiry-thread-list');if(listEl)listEl.innerHTML=renderInquiryThreadListHtml();$$('[data-action="inquiry-filter"]').forEach(b=>b.classList.toggle('primary',b.dataset.value===inquiryFilter));break;}case'inquiry-refresh':{loadInquiryThreads({silent:false});if(inquirySelectedPhone&&!inquiryNewPhoneMode)loadInquiryMessages(inquirySelectedPhone,{silent:false,markRead:true});toast('문자 내역을 동기화했습니다.');break;}case'inquiry-new':{inquiryNewPhoneMode=true;inquiryNewPhoneInput='';render();const inp=$('#inquiry-new-phone');if(inp)inp.focus();break;}case'inquiry-send':{sendInquirySms();break;}case'new-customer':openNewCustomer();break;case'open-daangn-sync':openDaangnSyncDialog();break;case'run-daangn-sheet-sync':runDaangnSheetSync();break;case'copy-daangn-apps-script':{const code=getDaangnAppsScriptCode();if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(code).then(()=>toast('Apps Script 코드가 클립보드에 복사되었습니다.'));}else{const ta=document.getElementById('daangn-apps-script-box');if(ta){ta.select();document.execCommand('copy');toast('Apps Script 코드가 복사되었습니다.');}}break;}case'search-cust-address':openCustomerAddressSearch();break;case'close-cust-addr-search':{const w=document.getElementById('cust-addr-search-wrap');if(w)w.hidden=true;closeAddressSearchModal();break;}case'search-detail-address':openCustomerAddressSearch('detail-address','detail-address-detail');break;case'close-addr-search-modal':closeAddressSearchModal();break;case'use-cust-addr-variant':{const inp=document.getElementById('cust-address-base');if(inp&&v){inp.value=v;const det=document.getElementById('cust-address-detail');if(det)det.focus();}break;}case'customer-tab':customerTab=v;render();break;case'filter-all':stageFilter='';customerTab='all';render();break;case'filter-stage':stageFilter=v;customerTab='all';render();break;case'reset-filters':query='';stageFilter='';productFilter='';partnerFilter='';sourceFilter='';linkFilter='';periodFilter='all';customerTab='all';render();break;case'clear-link-filter':linkFilter='';render();break;case'go-products-links':page='products';render();window.scrollTo(0,0);break;case'product-link-cat':productLinkCatFilter=v||'all';render();break;case'jump-link-customers':{
   const targetLink = (db.landingLinks || []).find(ll => Number(ll.id) === Number(id));
   linkFilter = String(id || '');
   sourceFilter = targetLink?.channel || '';
@@ -9604,22 +9625,31 @@ case'save-customer':{
     if(!c)break;
     const nextName = ($('#detail-name')?.value ?? '').trim();
     const nextPhone = ($('#detail-phone')?.value ?? '').trim();
-    const nextAddress = ($('#detail-address')?.value ?? '').trim();
-    if (!nextName || !nextPhone || !nextAddress) {
+    const nextAddrBase = ($('#detail-address')?.value ?? '').trim();
+    const nextAddrDetail = ($('#detail-address-detail')?.value ?? '').trim();
+    const nextAddress = nextAddrDetail ? `${nextAddrBase} ${nextAddrDetail}` : nextAddrBase;
+    if (!nextName || !nextPhone || !nextAddrBase) {
       toast('고객명, 연락처, 공사 주소를 모두 입력해 주세요.');
       break;
     }
     const changes=[];
-    const basicFields = [
-      ['name', 'detail-name', '고객명'],
-      ['phone', 'detail-phone', '연락처'],
-      ['address', 'detail-address', '주소'],
-      ['product', 'detail-product', '상품군'],
-    ];
-    if (!isPartnerUser()) {
-      basicFields.push(['partner', 'detail-partner', '소속 파트너']);
+    if (nextName !== (c.name || '')) {
+      changes.push('고객명: ' + (c.name || '미정') + ' → ' + nextName);
+      c.name = nextName;
     }
-    for (const [key, sel, label] of basicFields) {
+    if (nextPhone !== (c.phone || '')) {
+      changes.push('연락처: ' + (c.phone || '미정') + ' → ' + nextPhone);
+      c.phone = nextPhone;
+    }
+    if (nextAddress !== (c.address || '')) {
+      changes.push('주소: ' + (c.address || '미정') + ' → ' + nextAddress);
+      c.address = nextAddress;
+    }
+    const basicSelects = [['product', 'detail-product', '상품군']];
+    if (!isPartnerUser()) {
+      basicSelects.push(['partner', 'detail-partner', '소속 파트너']);
+    }
+    for (const [key, sel, label] of basicSelects) {
       const val = ($('#' + sel)?.value ?? '').trim();
       if (val && (c[key] || '') !== val) {
         changes.push(label + ': ' + (c[key] || '미정') + ' → ' + val);
