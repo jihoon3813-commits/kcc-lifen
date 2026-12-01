@@ -28,7 +28,8 @@ const DEFAULT_STAGES = [
   { id: 8, name: '최종견적 생성함', color: 'green', sort_order: 8 },
   { id: 9, name: '계약진행', color: 'green', sort_order: 9 },
   { id: 10, name: '시공완료', color: 'gray', sort_order: 10 },
-  { id: 11, name: '보류', color: 'gray', sort_order: 11 }
+  { id: 11, name: '보류', color: 'gray', sort_order: 11 },
+  { id: 12, name: '견적링크 등록', color: 'green', sort_order: 12 }
 ];
 
 const DEFAULT_CONTRACT_STATUSES = [
@@ -664,7 +665,7 @@ function applyCustomersFromServer(list) {
   });
 }
 
-const PRE_CONTRACT_STAGES = new Set(['신규접수', '상담중', '가견적요청', '가견적 생성함', '견적안내', '실측예정', '최종견적', '최종견적 생성함']);
+const PRE_CONTRACT_STAGES = new Set(['신규접수', '상담중', '가견적요청', '가견적 생성함', '견적링크 등록', '견적안내', '실측예정', '최종견적', '최종견적 생성함']);
 const _autoPromotedContractCustomerIds = new Set();
 
 function syncContractLinkedCustomerStatuses() {
@@ -1366,13 +1367,10 @@ function quoteLinkSideRow(label, url, editAction, id, canEditLink = true) {
 }
 
 function mobileQuoteSideRow(label, qType, qMeta, id) {
-  const mobileUrl = qMeta ? '/quote.html' : '';
   if (qMeta) {
     return '<div style="display:flex;gap:5px">' +
-      (mobileUrl
-        ? '<a class="btn soft sm" href="' + esc(mobileUrl) + '" target="_blank" rel="noopener noreferrer" style="flex:1">' + icon('external') + '모바일 ' + label + ' 바로가기</a>' +
-          '<button class="btn sm" type="button" data-action="preview" data-id="' + id + '" data-type="' + qType + '" title="모바일 ' + label + ' 미리보기" style="padding:6px 9px">' + icon('eye') + '</button>'
-        : '<button class="btn soft sm" type="button" data-action="preview" data-id="' + id + '" data-type="' + qType + '" style="flex:1">' + icon('eye') + '모바일 ' + label + ' 미리보기</button>') +
+      '<button class="btn soft sm" type="button" data-action="open-customer-window" data-id="' + id + '" data-type="' + esc(qType) + '"' + (qMeta.id ? ' data-quote-id="' + qMeta.id + '"' : '') + ' style="flex:1">' + icon('external') + '모바일 ' + label + ' 바로가기</button>' +
+      '<button class="btn sm" type="button" data-action="preview" data-id="' + id + '" data-type="' + esc(qType) + '" title="모바일 ' + label + ' 미리보기" style="padding:6px 9px">' + icon('eye') + '</button>' +
     '</div>';
   }
   return '<div style="display:flex;align-items:center;gap:5px">' +
@@ -1901,7 +1899,7 @@ const stageColor = s => {
   if (customStage) return customStage.color === 'blue' ? '' : (customStage.color || '');
   const custom = getContractStatuses().find(st => st.name === s);
   if (custom) return custom.color === 'blue' ? '' : (custom.color || '');
-  return ({'신규접수':'','상담중':'purple','가견적요청':'orange','가견적 생성함':'','견적안내':'','실측예정':'green','최종견적':'purple','최종견적 생성함':'purple','계약진행':'green','계약완료':'green','시공완료':'gray','보류':'gray','접수완료':'','서류검토':'orange','서류보완':'red','보완요청':'red','심사중':'purple','승인':'green','약정완료':'green','반려':'gray','부결':'red','약정대기':'orange','선금완료':'','수납완료':'green','초기납입완료':'green','결제완료':'green','결제대기':'orange','취소됨':'gray'}[s]||'');
+  return ({'신규접수':'','상담중':'purple','가견적요청':'orange','가견적 생성함':'','견적링크 등록':'green','견적안내':'','실측예정':'green','최종견적':'purple','최종견적 생성함':'purple','계약진행':'green','계약완료':'green','시공완료':'gray','보류':'gray','접수완료':'','서류검토':'orange','서류보완':'red','보완요청':'red','심사중':'purple','승인':'green','약정완료':'green','반려':'gray','부결':'red','약정대기':'orange','선금완료':'','수납완료':'green','초기납입완료':'green','결제완료':'green','결제대기':'orange','취소됨':'gray'}[s]||'');
 };
 const badge=(text,color=stageColor(text))=>`<span class="badge ${color}">${esc(text)}</span>`;
 const btn=(label,action,ic='',kind='',data='')=>`<button class="btn ${kind}" data-action="${action}" ${data}>${ic?icon(ic):''}${label}</button>`;
@@ -5916,6 +5914,13 @@ function renderCustomerNotesHtml(c, tab) {
   }).join('') || `<div class="empty">${tab === 'feedback' ? '등록된 피드백이 없습니다.' : '등록된 상담 이력이 없습니다.'}</div>`;
 }
 
+function formatHistoryText(text) {
+  let out = String(text || '');
+  out = out.replace(/(견적\s*v\d+\s*\([^)]*\)):\s*공급원가[^·]*\(마진[^)]*\)(\s*·\s*.*)?$/, '$1$2');
+  out = out.replace(/^((?:가견적|최종견적)\s*v\d+\s*발행)\s*\([^)]*원[^)]*\)$/, '$1');
+  return out;
+}
+
 function renderCustomerHistoryHtml(c, displayCustCh) {
   const createdKst = formatShortKstClient(c.createdAt) || (c.date ? c.date.slice(5).replace('-', '.') : '');
   const entries = (Array.isArray(db.history[c.id]) && db.history[c.id].length)
@@ -5924,7 +5929,7 @@ function renderCustomerHistoryHtml(c, displayCustCh) {
         { date: createdKst, text: '고객 접수 · ' + displayCustCh + (c.adCampaign ? (' (' + c.adCampaign + ')') : ''), by: '시스템' },
         { date: createdKst, text: '담당자 ' + c.owner, by: '운영관리자' }
       ];
-  return `<h4>${icon('history')}변경 히스토리</h4>` + entries.map(h => `<div class="history-item"><time>${esc(h.date || '')}</time><p>${esc(h.text || '')}</p><small>${esc(h.by || '관리자')}</small></div>`).join('');
+  return `<h4>${icon('history')}변경 히스토리</h4>` + entries.map(h => `<div class="history-item"><time>${esc(h.date || '')}</time><p>${esc(formatHistoryText(h.text || ''))}</p><small>${esc(h.by || '관리자')}</small></div>`).join('');
 }
 
 const CUSTOMER_TAB_SEEN_KEY = 'kcc_crm_customer_tab_seen_v1';
@@ -9124,7 +9129,7 @@ case'publish-quote':{
         if (!['계약진행', '계약완료', '시공예정', '시공완료'].includes(c.status)) {
           c.status = publishedType === '최종견적' ? '최종견적 생성함' : '가견적 생성함';
         }
-        audit(c.id, `${publishedType} v${qData.type_version || qData.version} 발행 (${varDesc})`);
+        audit(c.id, `${publishedType} v${qData.type_version || qData.version} 발행`);
         save();
         await syncFromServer();
         if (page !== 'customers') {
@@ -10653,7 +10658,7 @@ case'rough-quote-link':{
     const serialized=serializeExternalQuoteLinks(items);
     try { const res = await apiFetch('/api/customers/' + id, { method: 'PATCH', body: { roughQuoteUrl: serialized } }); if (res.ok) await syncFromServer(); } catch {}
     c.roughQuoteUrl=serialized;
-    if(serialized && ['신규접수','상담중','가견적요청','견적안내'].includes(c.status)){c.status='가견적 생성함';}
+    if(serialized && ['신규접수','상담중','가견적요청','견적안내'].includes(c.status)){c.status='견적링크 등록';}
     audit(id,items.length?`가견적 링크 ${items.length}건 저장`:'가견적 링크 제거');openCustomer(id,detailTab||'notes');toast(items.length?`가견적 링크 ${items.length}건을 저장했습니다.`:'가견적 링크를 제거했습니다.');break;
   }
   case'final-quote-link':{
@@ -10671,7 +10676,7 @@ case'rough-quote-link':{
     const serialized=serializeExternalQuoteLinks(items);
     try { const res = await apiFetch('/api/customers/' + id, { method: 'PATCH', body: { finalQuoteUrl: serialized } }); if (res.ok) await syncFromServer(); } catch {}
     c.finalQuoteUrl=serialized;
-    if(serialized && ['신규접수','상담중','가견적요청','가견적 생성함','견적안내','실측예정','실측완료','최종견적'].includes(c.status)){c.status='최종견적 생성함';}
+    if(serialized && ['신규접수','상담중','가견적요청','가견적 생성함','견적안내','실측예정','실측완료','최종견적'].includes(c.status)){c.status='견적링크 등록';}
     audit(id,items.length?`최종견적 링크 ${items.length}건 저장`:'최종견적 링크 제거');openCustomer(id,detailTab||'notes');toast(items.length?`최종견적 링크 ${items.length}건을 저장했습니다.`:'최종견적 링크를 제거했습니다.');break;
   }
   case'drawing':{

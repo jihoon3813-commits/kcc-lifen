@@ -268,8 +268,8 @@ export const updateProject = mutation({
         args.status === undefined &&
         ["신규접수", "상담중", "가견적요청", "견적안내"].includes(project.status)
       ) {
-        patch.status = "가견적 생성함";
-        logDetails.push(`진행구분 자동변경: ${project.status} → 가견적 생성함`);
+        patch.status = "견적링크 등록";
+        logDetails.push(`진행구분 자동변경: ${project.status} → 견적링크 등록`);
       }
     }
     if (args.finalQuoteUrl !== undefined) {
@@ -280,8 +280,8 @@ export const updateProject = mutation({
         args.status === undefined &&
         ["신규접수", "상담중", "가견적요청", "가견적 생성함", "견적안내", "실측예정", "실측완료", "최종견적"].includes(project.status)
       ) {
-        patch.status = "최종견적 생성함";
-        logDetails.push(`진행구분 자동변경: ${project.status} → 최종견적 생성함`);
+        patch.status = "견적링크 등록";
+        logDetails.push(`진행구분 자동변경: ${project.status} → 견적링크 등록`);
       }
     }
     if (args.drawing !== undefined) {

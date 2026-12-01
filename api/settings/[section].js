@@ -34,6 +34,7 @@ const DEFAULT_STAGES = [
   { id: "9", name: "계약진행", color: "green", sortOrder: 9, sort_order: 9 },
   { id: "10", name: "시공완료", color: "gray", sortOrder: 10, sort_order: 10 },
   { id: "11", name: "보류", color: "gray", sortOrder: 11, sort_order: 11 },
+  { id: "12", name: "견적링크 등록", color: "green", sortOrder: 12, sort_order: 12 },
 ];
 
 const DEFAULT_CONTRACT_STATUSES = [

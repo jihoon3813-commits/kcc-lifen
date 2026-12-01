@@ -127,7 +127,8 @@ export const DEFAULT_STAGES = [
   { name: '최종견적 생성함', color: 'green', sort_order: 8 },
   { name: '계약진행', color: 'green', sort_order: 9 },
   { name: '시공완료', color: 'gray', sort_order: 10 },
-  { name: '보류', color: 'gray', sort_order: 11 }
+  { name: '보류', color: 'gray', sort_order: 11 },
+  { name: '견적링크 등록', color: 'green', sort_order: 12 }
 ];
 
 export const DEFAULT_CONTRACT_STATUSES = [

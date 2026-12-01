@@ -494,7 +494,7 @@ export const createProjectQuote = mutation({
       projectId: args.projectId,
       userName: args.userName || "관리자",
       action: args.isPublish ? `${args.quoteType} 발행` : "가견적 임시저장",
-      detail: `견적 v${nextVer} (${quoteTitle}): 공급원가 ${args.supplyCost.toLocaleString()}원, 절삭총액 ${args.originalPrice.toLocaleString()}원, 일시불할인 ${args.discountAmount.toLocaleString()}원, 최종합계 ${args.totalPrice.toLocaleString()}원 (마진 ${args.marginAmount.toLocaleString()}원)${statusChangeDetail}`,
+      detail: `견적 v${nextVer} (${quoteTitle})${statusChangeDetail}`,
       createdAt: now,
     });
 
