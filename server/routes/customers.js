@@ -390,10 +390,37 @@ router.post('/', requireAuth, checkPartnerAccess, async (req, res) => {
 router.patch('/:id', requireAuth, checkPartnerAccess, async (req, res) => {
   try {
     const projectId = parseInt(req.params.id, 10);
-    const { status, label, owner, source, adCampaign, measure, build, roughQuoteUrl, finalQuoteUrl, drawing, description } = req.body;
+    const {
+      name,
+      customerName,
+      phone,
+      customerPhone,
+      address,
+      customerAddress,
+      product,
+      partner,
+      partnerName,
+      status,
+      label,
+      owner,
+      source,
+      adCampaign,
+      measure,
+      build,
+      roughQuoteUrl,
+      finalQuoteUrl,
+      drawing,
+      description,
+    } = req.body;
+    const isPartnerRole = req.user?.role === 'partner';
 
     const result = await convexClient.mutation(api.crm.updateProject, {
       projectId,
+      name: name ?? customerName,
+      phone: phone ?? customerPhone,
+      address: address ?? customerAddress,
+      product,
+      partner: isPartnerRole ? undefined : (partner ?? partnerName),
       status,
       label,
       owner,

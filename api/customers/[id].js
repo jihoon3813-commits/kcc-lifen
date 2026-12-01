@@ -128,9 +128,36 @@ export default async function handler(req, res) {
     if (!body) return res.status(400).json({ error: "올바르지 않은 JSON 데이터입니다." });
 
     try {
-      const { status, label, owner, source, adCampaign, measure, build, roughQuoteUrl, finalQuoteUrl, drawing, description } = body;
+      const {
+        name,
+        customerName,
+        phone,
+        customerPhone,
+        address,
+        customerAddress,
+        product,
+        partner,
+        partnerName,
+        status,
+        label,
+        owner,
+        source,
+        adCampaign,
+        measure,
+        build,
+        roughQuoteUrl,
+        finalQuoteUrl,
+        drawing,
+        description,
+      } = body;
+      const isPartnerRole = auth.user?.role === "partner";
       const result = await convexClient.mutation(api.crm.updateProject, {
         projectId,
+        name: name ?? customerName,
+        phone: phone ?? customerPhone,
+        address: address ?? customerAddress,
+        product,
+        partner: isPartnerRole ? undefined : (partner ?? partnerName),
         status,
         label,
         owner,

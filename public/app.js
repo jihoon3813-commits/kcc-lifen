@@ -1,6 +1,6 @@
 const $=(s,el=document)=>el.querySelector(s), $$=(s,el=document)=>[...el.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const paths={users:'M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M16 3a4 4 0 0 1 0 8M22 21v-2a4 4 0 0 0-3-3.87M12 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0',file:'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8M8 17h5',contract:'M9 3H5a2 2 0 0 0-2 2v15a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2h-4M9 2h6v4H9zM8 12l2 2 5-5M8 18h8',box:'M12 3 3 8l9 5 9-5-9-5zM3 8v10l9 5 9-5V8M12 13v10M7 5.8l9 5',building:'M3 21h18M5 21V3h14v18M9 7h1M14 7h1M9 11h1M14 11h1M9 15h1M14 15h1M10 21v-3h4v3',chart:'M3 3v18h18M7 14v3M12 9v8M17 5v12',settings:'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M9 3l-1 2-2 1-2-1-2 4 2 2v2l-2 2 2 4 2-1 2 1 1 2h5l1-2 2-1 2 1 2-4-2-2v-2l2-2-2-4-2 1-2-1-1-2z',search:'m21 21-5-5M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0',plus:'M12 5v14M5 12h14',chevron:'m9 5 7 7-7 7',down:'m6 9 6 6 6-6',calendar:'M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2',clock:'M12 8v4l3 2M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0',bell:'M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4',download:'M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5',upload:'M12 16V4m-5 5 5-5 5 5M4 16v5h16v-5',filter:'M4 5h16M7 12h10M10 19h4',refresh:'M20 7V3l-3 3a8 8 0 1 0 3 10M20 3h-5',pin:'M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0M15 10a3 3 0 1 1-6 0 3 3 0 0 1 6 0',link:'m10 13 4-4M8 16l-2 2a4 4 0 0 1-6-6l5-5a4 4 0 0 1 6 0M16 8l2-2a4 4 0 0 1 6 6l-5 5a4 4 0 0 1-6 0',external:'M15 3h6v6M10 14 21 3M10 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-5',check:'m5 12 4 4L19 6',close:'M6 6l12 12M18 6 6 18',send:'m22 2-7 20-4-9-9-4 20-7zM22 2 11 13',history:'M3 11a9 9 0 1 1 2.6 6.4M3 4v7h7M12 7v5l3 2',eye:'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0',phone:'M5 3h4l2 5-3 2a14 14 0 0 0 6 6l2-3 5 2v4a2 2 0 0 1-2 2A17 17 0 0 1 3 5a2 2 0 0 1 2-2',copy:'M8 8h12v13H8zM16 8V3H3v13h5',shield:'m12 2 9 4v6c0 6-9 10-9 10S3 18 3 12V6l9-4zM8 12l3 3 5-6',credit:'M3 5h18v14H3zM3 9h18M7 15h3',home:'m3 10 9-8 9 8M5 8v13h14V8M10 21v-7h4v7',window:'M3 3h18v18H3zM12 3v18M3 12h18M9 9v6M15 9v6',leaf:'M20 3C8 1 2 8 6 15s16 4 14-12ZM4 21 16 9',kitchen:'M2 11h20v10H2zM10 11v10M2 15h8M14 15h4M4 3v8M4 3h5v4M13 4h7v4h-7z',bath:'M3 12h18v4a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4v-4zM5 12V5a3 3 0 0 1 6 0M5 20v2M19 20v2M9 5h4',arrow:'M4 12h16m-6-6 6 6-6 6',more:'M5 12h.01M12 12h.01M19 12h.01',info:'M12 11v6M12 7h.01M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0',edit:'m16 3 5 5-12 12-6 1 1-6L16 3zM13 6l5 5',trash:'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7',menu:'M4 6h16M4 12h16M4 18h16',grid:'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z'};
+const paths={users:'M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M16 3a4 4 0 0 1 0 8M22 21v-2a4 4 0 0 0-3-3.87M12 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0',message:'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2zM8 9h8M8 13h5',file:'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8M8 17h5',contract:'M9 3H5a2 2 0 0 0-2 2v15a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2h-4M9 2h6v4H9zM8 12l2 2 5-5M8 18h8',box:'M12 3 3 8l9 5 9-5-9-5zM3 8v10l9 5 9-5V8M12 13v10M7 5.8l9 5',building:'M3 21h18M5 21V3h14v18M9 7h1M14 7h1M9 11h1M14 11h1M9 15h1M14 15h1M10 21v-3h4v3',chart:'M3 3v18h18M7 14v3M12 9v8M17 5v12',settings:'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M9 3l-1 2-2 1-2-1-2 4 2 2v2l-2 2 2 4 2-1 2 1 1 2h5l1-2 2-1 2 1 2-4-2-2v-2l2-2-2-4-2 1-2-1-1-2z',search:'m21 21-5-5M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0',plus:'M12 5v14M5 12h14',chevron:'m9 5 7 7-7 7',down:'m6 9 6 6 6-6',calendar:'M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2',clock:'M12 8v4l3 2M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0',bell:'M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4',download:'M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5',upload:'M12 16V4m-5 5 5-5 5 5M4 16v5h16v-5',filter:'M4 5h16M7 12h10M10 19h4',refresh:'M20 7V3l-3 3a8 8 0 1 0 3 10M20 3h-5',pin:'M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0M15 10a3 3 0 1 1-6 0 3 3 0 0 1 6 0',link:'m10 13 4-4M8 16l-2 2a4 4 0 0 1-6-6l5-5a4 4 0 0 1 6 0M16 8l2-2a4 4 0 0 1 6 6l-5 5a4 4 0 0 1-6 0',external:'M15 3h6v6M10 14 21 3M10 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-5',check:'m5 12 4 4L19 6',close:'M6 6l12 12M18 6 6 18',send:'m22 2-7 20-4-9-9-4 20-7zM22 2 11 13',history:'M3 11a9 9 0 1 1 2.6 6.4M3 4v7h7M12 7v5l3 2',eye:'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0',phone:'M5 3h4l2 5-3 2a14 14 0 0 0 6 6l2-3 5 2v4a2 2 0 0 1-2 2A17 17 0 0 1 3 5a2 2 0 0 1 2-2',copy:'M8 8h12v13H8zM16 8V3H3v13h5',shield:'m12 2 9 4v6c0 6-9 10-9 10S3 18 3 12V6l9-4zM8 12l3 3 5-6',credit:'M3 5h18v14H3zM3 9h18M7 15h3',home:'m3 10 9-8 9 8M5 8v13h14V8M10 21v-7h4v7',window:'M3 3h18v18H3zM12 3v18M3 12h18M9 9v6M15 9v6',leaf:'M20 3C8 1 2 8 6 15s16 4 14-12ZM4 21 16 9',kitchen:'M2 11h20v10H2zM10 11v10M2 15h8M14 15h4M4 3v8M4 3h5v4M13 4h7v4h-7z',bath:'M3 12h18v4a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4v-4zM5 12V5a3 3 0 0 1 6 0M5 20v2M19 20v2M9 5h4',arrow:'M4 12h16m-6-6 6 6-6 6',more:'M5 12h.01M12 12h.01M19 12h.01',info:'M12 11v6M12 7h.01M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0',edit:'m16 3 5 5-12 12-6 1 1-6L16 3zM13 6l5 5',trash:'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7',menu:'M4 6h16M4 12h16M4 18h16',grid:'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z'};
 const icon=(name,extra='')=>`<svg class="icon ${extra}" viewBox="0 0 24 24" aria-hidden="true"><path d="${paths[name]||paths.file}"/></svg>`;
 const parseNum=v=>Number(String(v??'').replace(/[^\d.-]/g,''))||0;
 const num=n=>parseNum(n).toLocaleString('ko-KR'), won=n=>num(n)+'원';
@@ -55,9 +55,10 @@ const BADGE_COLOR_OPTIONS = [
   ['dark', '진회색', '#1e293b']
 ];
 
-const ALL_MENU_KEYS = ['customers', 'quotes', 'contracts', 'products', 'partners', 'stats', 'settings'];
+const ALL_MENU_KEYS = ['customers', 'inquiries', 'quotes', 'contracts', 'products', 'partners', 'stats', 'settings'];
 const MENU_META = {
   customers: { label: '고객관리', icon: 'users', desc: '고객 상담·진행구분·일정 통합 관리' },
+  inquiries: { label: '문의관리', icon: 'message', desc: '010-2666-0883 문자 문의 수신·답장 및 고객 대화 관리' },
   quotes: { label: '견적관리', icon: 'file', desc: '원본 견적 분석 및 모바일 견적 발행' },
   contracts: { label: '계약관리', icon: 'contract', desc: '현금·카드·렌탈 계약 및 수납 상태 관리' },
   payments: { label: '카드결제', icon: 'credit', desc: '카드 결제링크 발송·자동 수납확인·취소 관리' },
@@ -125,7 +126,8 @@ function normalizeUserRecord(raw, idx = 0) {
 
   const finalMenus = ALL_MENU_KEYS.filter(k =>
     validMenus.includes(k) ||
-    (username === 'admin' && k === 'settings')
+    (username === 'admin' && k === 'settings') ||
+    ((roleCode === 'hq_admin' || username === 'admin') && k === 'inquiries')
   );
   return {
     id: raw.id ?? (idx + 1),
@@ -924,9 +926,20 @@ async function syncCustomersRealtime() {
         }
       }
     }
-    if (page === 'stats') {
-      await refreshAnalytics(typeof statsPeriod !== 'undefined' ? statsPeriod : '30');
-    }
+      if (page === 'stats') {
+        await refreshAnalytics(typeof statsPeriod !== 'undefined' ? statsPeriod : '30');
+      }
+      if (page === 'inquiries') {
+        await loadInquiryThreads({ silent: true });
+        if (inquirySelectedPhone && !inquiryNewPhoneMode) {
+          await loadInquiryMessages(inquirySelectedPhone, { silent: true, markRead: true });
+        }
+      } else if (getUserAllowedMenuKeys(getActiveUser()).includes('inquiries')) {
+        if (!inquiryLastBgSyncAt || Date.now() - inquiryLastBgSyncAt > 16000) {
+          inquiryLastBgSyncAt = Date.now();
+          loadInquiryThreads({ silent: true });
+        }
+      }
   } catch {
     // ignore background polling errors
   } finally {
@@ -1869,7 +1882,21 @@ async function openMessagingIntegrationDialog() {
 let page='customers', navSyncing=false, navSyncSeq=0, customerTab='all', quoteTab='all', contractTab='all', paymentTab='all', paymentQuery='', settingsTab='labels', role='본사 관리자', query='', stageFilter='', productFilter='', partnerFilter='', sourceFilter='', linkFilter='', periodFilter='all', sortOrder='new', productLinkCatFilter='all', productLinkQuery='', selected=new Set(), selectedQuotes=new Set(), expandedQuoteInquiries=new Set(), detailId=null, detailTab='notes', editor=null, statsPeriod='30', restoreFocus=null, quotePreviewId=null;
 let quoteConsultPhone = (()=>{try{return localStorage.getItem('kcc_quote_consult_phone')||'';}catch{return '';}})();
 let quoteConsultManagerName = (()=>{try{return localStorage.getItem('kcc_quote_consult_manager')||'';}catch{return '';}})();
-const menus=[['customers','고객관리','users'],['quotes','견적관리','file'],['contracts','계약관리','contract'],['products','상품관리','box'],['partners','파트너관리','building'],['stats','통계관리','chart'],['settings','설정','settings']];
+const menus=[['customers','고객관리','users'],['inquiries','문의관리','message'],['quotes','견적관리','file'],['contracts','계약관리','contract'],['products','상품관리','box'],['partners','파트너관리','building'],['stats','통계관리','chart'],['settings','설정','settings']];
+let inquiryThreads = [];
+let inquiryTotalUnread = 0;
+let inquiryHeartbeat = null;
+let inquirySelectedPhone = '';
+let inquiryMessages = [];
+let inquiryFilter = 'all';
+let inquiryQuery = '';
+let inquiryDraft = '';
+let inquiryLoadingThreads = false;
+let inquiryLoadingMessages = false;
+let inquirySending = false;
+let inquiryNewPhoneMode = false;
+let inquiryNewPhoneInput = '';
+let inquiryLastBgSyncAt = 0;
 function getStages() {
   if (Array.isArray(db.stages) && db.stages.length) {
     return db.stages
@@ -2081,7 +2108,7 @@ function render(){
     const pendingPayCount=(db.paymentOrders||[]).filter(o=>o.status==='pending').length;
     const isHqAdmin=activeU.role==='hq_admin';
     const rosterList=(userRoster.length?userRoster:(db.users||[]).map((u,i)=>normalizeUserRecord(u,i))).filter(u=>u.active!==false);
-    $('#app').innerHTML=`<div class="app"><div class="sidebar-backdrop ${mobileNavOpen?'open':''}" data-action="close-nav" aria-hidden="true"></div><aside class="sidebar ${mobileNavOpen?'open':''}" id="app-sidebar" aria-label="전체 좌측 메뉴"><div class="brand"><div class="brand-top"><div class="brand-logo-card" style="background:#ffffff;padding:5px 9px;border-radius:6px;display:inline-flex;align-items:center;box-shadow:0 1px 4px rgba(0,0,0,0.18)"><img src="${ADMIN_LOGO_URL}" alt="KCC 홈씨씨" style="height:22px;width:auto;display:block;object-fit:contain"></div><button type="button" class="sidebar-close-btn" data-action="close-nav" aria-label="메뉴 닫기">${icon('close')}</button></div><small style="margin-left:0;margin-top:7px;display:block">CRM WORKSPACE</small></div><div class="workspace"><span>운영 파트너</span><strong>${esc(activeU.org==='라이프앤조이'?'(주)라이프앤조이':activeU.org)}</strong></div><div class="nav-label">WORKSPACE</div><nav>${allowedMenus.map(m=>`<button class="nav-btn ${page===m[0]?'active':''}" data-action="nav" data-page="${m[0]}" title="${m[1]}" aria-label="${m[1]}" ${page===m[0]?'aria-current="page"':''}>${icon(m[2])}<span>${m[1]}</span>${m[0]==='customers'?`<em>${visibleCustomers().length}</em>`:''}${m[0]==='contracts'&&newSummary.totalNew>0?`<em class="nav-red-count" title="24시간 이내 신규신청 ${newSummary.totalNew}건">${newSummary.totalNew}</em>`:''}${m[0]==='payments'&&pendingPayCount>0?`<em title="결제대기 ${pendingPayCount}건">${pendingPayCount}</em>`:''}</button>`).join('')}</nav><div class="sidebar-bottom"><a class="nav-btn sidebar-home-link" href="/" target="_blank" rel="noopener noreferrer" title="메인페이지 바로가기 (새 창)" aria-label="메인페이지 바로가기">${icon('home')}<span>메인페이지 바로가기</span><em class="sidebar-ext-tag" aria-hidden="true">↗</em></a><div class="sidebar-mobile-user" data-action="my-profile" style="cursor:pointer" title="내 정보 / 비밀번호 수정"><div class="avatar">${esc((activeU.name||'관리').slice(-2))}</div><div><strong>${esc(activeU.name)}</strong><small>${esc(activeU.role_label)} · ${esc(activeU.org)}</small></div></div><div class="sidebar-note"><b><span class="dot"></span>운영 시스템</b>실시간 DB 및 권한 연동 중</div><div class="version"><span>KCC HOMECC</span><span>Ver. 3.0</span></div></div></aside><div class="shell"><header class="topbar"><div class="topbar-left"><button type="button" class="mobile-more-btn ${mobileNavOpen?'active-open':''}" data-action="toggle-nav" aria-controls="app-sidebar" aria-expanded="${mobileNavOpen}" aria-label="좌측 메뉴 더보기">${icon('menu')}<span>더보기</span></button><div class="breadcrumb"><span>${esc(activeU.org)}</span>${icon('chevron')}<b>${current[1]}</b></div>${navSyncing?`<span class="nav-refresh-pill" aria-live="polite">${icon('refresh','sm')}<span>새로고침 중...</span></span>`:''}</div><div class="top-actions">${isHqAdmin?`<select class="role-select" id="role-switch" aria-label="사용자 화면 전환">${rosterList.map(u=>`<option value="${esc(u.username)}" ${u.username===activeU.username?'selected':''}>${esc(u.name)} (${esc(u.role_label)})</option>`).join('')}</select>`:`<div class="header-partner-pill" title="현재 소속 파트너 계정">${icon('building','sm')}<strong>${esc(activeU.org)}</strong><small>(${esc(activeU.role_label)})</small></div>`}<button class="bell" data-action="notifications" aria-label="업무 알림">${icon('bell')}</button><a class="btn sm soft topbar-home-link" href="/" target="_blank" rel="noopener noreferrer" title="메인페이지 새 창에서 열기" style="padding:6px 10px;font-size:12px;gap:4px">${icon('home','sm')}<span>메인페이지</span></a><button type="button" class="btn sm soft ${navSyncing?'is-refreshing':''}" data-action="refresh-data" title="최신 데이터 새로고침" style="padding:6px 10px;font-size:12px;gap:4px">${icon('refresh','sm')}<span>${navSyncing?'새로고침 중':'새로고침'}</span></button><button type="button" class="btn sm soft" data-action="my-profile" title="내 정보 / 비밀번호 수정" style="padding:6px 10px;font-size:12px;gap:4px">${icon('edit','sm')}<span>내 정보</span></button><div class="user" data-action="my-profile" style="cursor:pointer" title="클릭하여 내 정보/비밀번호 수정"><div class="avatar">${esc((activeU.name||'관리').slice(-2))}</div><div><strong>${esc(activeU.name)}</strong><small>${esc(activeU.role_label)}</small></div></div><button type="button" class="btn sm" data-action="logout" title="로그아웃" style="padding:6px 10px;font-size:12px">로그아웃</button></div>${navSyncing?'<div class="nav-refresh-bar" aria-hidden="true"></div>':''}</header><main id="main">${({customers:customersPage,quotes:quotesPage,contracts:contractsPage,payments:paymentsPage,products:productsPage,partners:partnersPage,stats:statsPage,settings:settingsPage}[page])()}<div class="page-footer"><span>© LIFE & JOY · KCC HOMECC CRM 3.0</span><span>실운영 데이터 연동 시스템</span></div></main><nav class="mobile-bottom-nav" aria-label="모바일 빠른 메뉴" style="grid-template-columns:repeat(${quickTabs.length+1},1fr)">${quickTabs.map(t=>`<button type="button" class="m-tab ${!mobileNavOpen&&page===t[0]?'active':''}" data-action="nav" data-page="${t[0]}" ${page===t[0]?'aria-current="page"':''}>${icon(t[2])}<span>${t[1]}</span>${t[0]==='contracts'&&newSummary.totalNew>0?`<span class="m-red-count">${newSummary.totalNew}</span>`:''}</button>`).join('')}<button type="button" class="m-tab more-trigger ${mobileNavOpen||isSecondaryPage?'active':''} ${mobileNavOpen?'active-open':''}" data-action="toggle-nav" aria-controls="app-sidebar" aria-expanded="${mobileNavOpen}">${icon('grid')}<span>더보기</span></button></nav></div></div>`}
+    $('#app').innerHTML=`<div class="app"><div class="sidebar-backdrop ${mobileNavOpen?'open':''}" data-action="close-nav" aria-hidden="true"></div><aside class="sidebar ${mobileNavOpen?'open':''}" id="app-sidebar" aria-label="전체 좌측 메뉴"><div class="brand"><div class="brand-top"><div class="brand-logo-card" style="background:#ffffff;padding:5px 9px;border-radius:6px;display:inline-flex;align-items:center;box-shadow:0 1px 4px rgba(0,0,0,0.18)"><img src="${ADMIN_LOGO_URL}" alt="KCC 홈씨씨" style="height:22px;width:auto;display:block;object-fit:contain"></div><button type="button" class="sidebar-close-btn" data-action="close-nav" aria-label="메뉴 닫기">${icon('close')}</button></div><small style="margin-left:0;margin-top:7px;display:block">CRM WORKSPACE</small></div><div class="workspace"><span>운영 파트너</span><strong>${esc(activeU.org==='라이프앤조이'?'(주)라이프앤조이':activeU.org)}</strong></div><div class="nav-label">WORKSPACE</div><nav>${allowedMenus.map(m=>`<button class="nav-btn ${page===m[0]?'active':''}" data-action="nav" data-page="${m[0]}" title="${m[1]}" aria-label="${m[1]}" ${page===m[0]?'aria-current="page"':''}>${icon(m[2])}<span>${m[1]}</span>${m[0]==='customers'?`<em>${visibleCustomers().length}</em>`:''}${m[0]==='inquiries'&&inquiryTotalUnread>0?`<em class="nav-red-count" title="미확인 문자 문의 ${inquiryTotalUnread}건">${inquiryTotalUnread}</em>`:''}${m[0]==='contracts'&&newSummary.totalNew>0?`<em class="nav-red-count" title="24시간 이내 신규신청 ${newSummary.totalNew}건">${newSummary.totalNew}</em>`:''}${m[0]==='payments'&&pendingPayCount>0?`<em title="결제대기 ${pendingPayCount}건">${pendingPayCount}</em>`:''}</button>`).join('')}</nav><div class="sidebar-bottom"><a class="nav-btn sidebar-home-link" href="/" target="_blank" rel="noopener noreferrer" title="메인페이지 바로가기 (새 창)" aria-label="메인페이지 바로가기">${icon('home')}<span>메인페이지 바로가기</span><em class="sidebar-ext-tag" aria-hidden="true">↗</em></a><div class="sidebar-mobile-user" data-action="my-profile" style="cursor:pointer" title="내 정보 / 비밀번호 수정"><div class="avatar">${esc((activeU.name||'관리').slice(-2))}</div><div><strong>${esc(activeU.name)}</strong><small>${esc(activeU.role_label)} · ${esc(activeU.org)}</small></div></div><div class="sidebar-note"><b><span class="dot"></span>운영 시스템</b>실시간 DB 및 권한 연동 중</div><div class="version"><span>KCC HOMECC</span><span>Ver. 3.0</span></div></div></aside><div class="shell"><header class="topbar"><div class="topbar-left"><button type="button" class="mobile-more-btn ${mobileNavOpen?'active-open':''}" data-action="toggle-nav" aria-controls="app-sidebar" aria-expanded="${mobileNavOpen}" aria-label="좌측 메뉴 더보기">${icon('menu')}<span>더보기</span></button><div class="breadcrumb"><span>${esc(activeU.org)}</span>${icon('chevron')}<b>${current[1]}</b></div>${navSyncing?`<span class="nav-refresh-pill" aria-live="polite">${icon('refresh','sm')}<span>새로고침 중...</span></span>`:''}</div><div class="top-actions">${isHqAdmin?`<select class="role-select" id="role-switch" aria-label="사용자 화면 전환">${rosterList.map(u=>`<option value="${esc(u.username)}" ${u.username===activeU.username?'selected':''}>${esc(u.name)} (${esc(u.role_label)})</option>`).join('')}</select>`:`<div class="header-partner-pill" title="현재 소속 파트너 계정">${icon('building','sm')}<strong>${esc(activeU.org)}</strong><small>(${esc(activeU.role_label)})</small></div>`}<button class="bell" data-action="notifications" aria-label="업무 알림">${icon('bell')}</button><a class="btn sm soft topbar-home-link" href="/" target="_blank" rel="noopener noreferrer" title="메인페이지 새 창에서 열기" style="padding:6px 10px;font-size:12px;gap:4px">${icon('home','sm')}<span>메인페이지</span></a><button type="button" class="btn sm soft ${navSyncing?'is-refreshing':''}" data-action="refresh-data" title="최신 데이터 새로고침" style="padding:6px 10px;font-size:12px;gap:4px">${icon('refresh','sm')}<span>${navSyncing?'새로고침 중':'새로고침'}</span></button><button type="button" class="btn sm soft" data-action="my-profile" title="내 정보 / 비밀번호 수정" style="padding:6px 10px;font-size:12px;gap:4px">${icon('edit','sm')}<span>내 정보</span></button><div class="user" data-action="my-profile" style="cursor:pointer" title="클릭하여 내 정보/비밀번호 수정"><div class="avatar">${esc((activeU.name||'관리').slice(-2))}</div><div><strong>${esc(activeU.name)}</strong><small>${esc(activeU.role_label)}</small></div></div><button type="button" class="btn sm" data-action="logout" title="로그아웃" style="padding:6px 10px;font-size:12px">로그아웃</button></div>${navSyncing?'<div class="nav-refresh-bar" aria-hidden="true"></div>':''}</header><main id="main">${({customers:customersPage,inquiries:inquiriesPage,quotes:quotesPage,contracts:contractsPage,payments:paymentsPage,products:productsPage,partners:partnersPage,stats:statsPage,settings:settingsPage}[page])()}<div class="page-footer"><span>© LIFE & JOY · KCC HOMECC CRM 3.0</span><span>실운영 데이터 연동 시스템</span></div></main><nav class="mobile-bottom-nav" aria-label="모바일 빠른 메뉴" style="grid-template-columns:repeat(${quickTabs.length+1},1fr)">${quickTabs.map(t=>`<button type="button" class="m-tab ${!mobileNavOpen&&page===t[0]?'active':''}" data-action="nav" data-page="${t[0]}" ${page===t[0]?'aria-current="page"':''}>${icon(t[2])}<span>${t[1]}</span>${t[0]==='contracts'&&newSummary.totalNew>0?`<span class="m-red-count">${newSummary.totalNew}</span>`:''}</button>`).join('')}<button type="button" class="m-tab more-trigger ${mobileNavOpen||isSecondaryPage?'active':''} ${mobileNavOpen?'active-open':''}" data-action="toggle-nav" aria-controls="app-sidebar" aria-expanded="${mobileNavOpen}">${icon('grid')}<span>더보기</span></button></nav></div></div>`}
 function pageHead(title,sub,actions='',eyebrow='WORKSPACE'){const todayLabel=new Date().toLocaleDateString('ko-KR',{year:'numeric',month:'2-digit',day:'2-digit',weekday:'long',timeZone:'Asia/Seoul'});return `<div class="page-head"><div><div class="eyebrow">${eyebrow}</div><h1>${title}</h1><p>${sub}</p></div><div class="head-actions"><span class="date-label">${todayLabel}</span>${actions}</div></div>`}
 function metric(label,value,unit,foot,ic,color='',action='',data=''){return `<${action?'button':'div'} class="metric ${color}" ${action?`data-action="${action}" ${data}`:''}><span class="metric-label">${label}</span><span class="metric-icon">${icon(ic)}</span><strong>${value}<small>${unit}</small></strong><span class="metric-foot">${foot}</span></${action?'button':'div'}>`}
 function getChannelFilterOptions() {
@@ -2232,6 +2259,371 @@ function renderCustomerRowQuoteChips(c) {
   return `<button class="link-chip" data-action="preview" data-id="${c.id}" data-type="${esc(qType)}"${qIdAttr}>${esc(qType)} ↗</button>`;
 }
 function customerRows(){const list=filteredCustomers();return list.length?list.map(c=>{const ll=findCustomerLandingLink(c);const ch=getCustomerChannel(c);const camp=c.adCampaign||ll?.name||'';const act=getCustomerActivityState(c);const stripCls=act.kind==='updated'?' is-updated-24h':(act.kind==='new'?' is-new-24h':'');const inqList=Array.isArray(c.quoteInquiries)?c.quoteInquiries:[];const latestInq=inqList[0]||null;const inqLineHtml=latestInq?`<div class="line"><span class="tag" style="background:#fff7ed;color:#c2410c;border-color:#fdba74">견적문의</span><div><p>${esc((latestInq.topics||[]).join(', ')||'견적 상담')}${latestInq.memo?` · "${esc(latestInq.memo)}"`:''}</p><small>${esc(latestInq.createdAtText||'')} · 희망시간: ${esc(latestInq.preferredTime||'상관없음')}</small></div></div>`:'';return `<article class="customer-row${stripCls}" data-action="customer" data-id="${c.id}" tabindex="0" aria-label="${esc(c.name)} 고객 상세"><input type="checkbox" data-select="${c.id}" ${selected.has(c.id)?'checked':''} aria-label="${c.name} 선택"><div><div class="row-top">${badge(c.status)}${badge(c.product,c.product==='주방'?'purple':c.product==='욕실'?'green':'')}${c.label!=='일반'?badge(c.label,c.label==='긴급'?'red':c.label==='완료'?'green':'orange'):''}${inqList.length?`<span class="quote-inquiry-toggle" style="padding:2px 8px;font-size:11px;pointer-events:none">문의 ${inqList.length}건</span>`:''}<span class="row-code">No. ${c.id}</span><span class="row-code">${c.date.slice(5).replace('-','.')}</span></div><div class="name-line"><b>${esc(c.name)}</b><span>${esc(c.phone)}</span></div><div class="row-address">${icon('pin')}${esc(c.address)}</div><div class="row-meta"><span class="ch-pill ${channelTone(ch)}">${esc(ch)}</span>${camp?`<span style="color:#94a3b8;font-size:11px;font-weight:700">&gt;</span><span class="ch-campaign-label" title="유입 광고 캠페인/링크명">${esc(camp)}</span>`:''}<span>· ${esc(c.partner)}</span>${c.measure?`<span>· 실측 ${c.measure.slice(5)}</span>`:''}</div></div><div class="row-activity">${inqLineHtml}<div class="line"><span class="tag">상담</span><div><p>${c.note?esc(c.note):'<span style="color:var(--muted)">등록된 상담 이력이 없습니다.</span>'}</p><small>${esc(c.noteMeta?.date||formatShortKstClient(c.createdAt)||(c.date?c.date.slice(5).replace('-','.'):''))} · ${esc(c.noteMeta?.by||c.owner)}</small></div></div><div class="line feedback"><span class="tag feedback">피드백</span><p>${c.feedback?esc(c.feedback):'<span style="color:var(--muted)">등록된 피드백이 없습니다.</span>'}</p></div></div><div class="row-end"><div class="row-owner"><span class="mini-avatar">${c.owner==='미배정'?'–':esc(c.owner.slice(-2))}</span>${esc(c.owner)}</div><div class="row-links">${renderCustomerRowQuoteChips(c)}${c.quote?`<button class="link-chip" style="background:#fffbeb;border-color:#f2d675;color:#855a00" data-action="send-quote" data-id="${c.id}">문자·카톡</button>`:''}<button class="link-chip" data-action="customer" data-id="${c.id}">상세보기</button></div><div class="row-bottom">${c.quote?(c.viewed?'● 고객 열람 완료':'○ 아직 열람하지 않음')+(c.dispatchCount?` · 발송 ${c.dispatchCount}회`:''):'견적 발행 전'}</div></div></article>`}).join(''):`<div class="empty">${icon('search')}<strong>조건에 맞는 고객이 없습니다.</strong>검색어나 필터를 변경해 주세요.</div>`}
+function normalizePhoneDigitsClient(raw) {
+  let d = String(raw || '').replace(/\D/g, '');
+  if (d.startsWith('82') && d.length >= 11) d = '0' + d.slice(2);
+  else if (d.startsWith('10') && (d.length === 9 || d.length === 10)) d = '0' + d;
+  return d;
+}
+
+function findCustomerByPhone(rawPhone) {
+  const target = normalizePhoneDigitsClient(rawPhone);
+  if (!target || target.length < 8) return null;
+  return (db.customers || []).find(c => normalizePhoneDigitsClient(c.phone) === target) || null;
+}
+
+function getSmsByteLength(text) {
+  let bytes = 0;
+  for (const ch of String(text || '')) {
+    bytes += ch.charCodeAt(0) > 127 ? 2 : 1;
+  }
+  return bytes;
+}
+
+function formatInquiryTime(ts) {
+  if (!ts) return '';
+  const d = new Date(Number(ts));
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: true, timeZone: 'Asia/Seoul' });
+}
+
+function formatInquiryShortDateTime(ts) {
+  if (!ts) return '';
+  const d = new Date(Number(ts));
+  if (Number.isNaN(d.getTime())) return '';
+  const nowKst = new Date(Date.now() + 9 * 3600 * 1000);
+  const msgKst = new Date(d.getTime() + 9 * 3600 * 1000);
+  const sameDay =
+    nowKst.getUTCFullYear() === msgKst.getUTCFullYear() &&
+    nowKst.getUTCMonth() === msgKst.getUTCMonth() &&
+    nowKst.getUTCDate() === msgKst.getUTCDate();
+  if (sameDay) return formatInquiryTime(ts);
+  return `${String(msgKst.getUTCMonth() + 1).padStart(2, '0')}.${String(msgKst.getUTCDate()).padStart(2, '0')}`;
+}
+
+function formatInquiryDateHeader(ts) {
+  if (!ts) return '';
+  const d = new Date(Number(ts));
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleDateString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'short', timeZone: 'Asia/Seoul' });
+}
+
+function getFilteredInquiryThreads() {
+  const q = inquiryQuery.trim().toLowerCase();
+  const qDigits = normalizePhoneDigitsClient(q);
+  return (inquiryThreads || []).filter(t => {
+    const cust = findCustomerByPhone(t.phone);
+    if (inquiryFilter === 'unread' && !(Number(t.unreadCount || 0) > 0)) return false;
+    if (inquiryFilter === 'customer' && !cust) return false;
+    if (q) {
+      const hay = `${t.displayPhone || ''} ${t.phone || ''} ${t.lastMessage || ''} ${cust?.name || ''} ${cust?.address || ''}`.toLowerCase();
+      const phoneMatch = qDigits && String(t.phone || '').includes(qDigits);
+      if (!hay.includes(q) && !phoneMatch) return false;
+    }
+    return true;
+  });
+}
+
+function renderInquiryThreadListHtml() {
+  const list = getFilteredInquiryThreads();
+  if (inquiryLoadingThreads && !inquiryThreads.length) {
+    return '<div class="inquiry-empty-list">대화 목록을 불러오는 중입니다...</div>';
+  }
+  if (!list.length) {
+    return '<div class="inquiry-empty-list">표시할 문자 문의 내역이 없습니다.<br><small>010-2666-0883 번호로 문자가 수신되면 자동으로 표시됩니다.</small></div>';
+  }
+  return list.map(t => {
+    const cust = findCustomerByPhone(t.phone);
+    const accessibleCust = cust ? accessibleC(cust.id) : null;
+    const isActive = !inquiryNewPhoneMode && inquirySelectedPhone === t.phone;
+    const unread = Number(t.unreadCount || 0);
+    const titleName = accessibleCust ? accessibleCust.name : (cust ? cust.name : (t.displayPhone || t.phone));
+    const subPhone = (accessibleCust || cust) ? (t.displayPhone || formatPhoneNumber(t.phone)) : '미등록 번호';
+    const previewPrefix = t.lastDirection === 'outbound' ? '나: ' : '';
+    return `<button type="button" class="inquiry-thread-item ${isActive ? 'active' : ''} ${unread > 0 ? 'has-unread' : ''}" data-action="inquiry-select" data-phone="${esc(t.phone)}">
+      <div class="inquiry-thread-top">
+        <div class="inquiry-thread-title">
+          <strong>${esc(titleName)}</strong>
+          ${accessibleCust ? `<span class="badge blue" style="font-size:10px;padding:1px 6px">등록고객</span>` : (cust ? `<span class="badge gray" style="font-size:10px;padding:1px 6px">고객</span>` : `<span class="badge gray" style="font-size:10px;padding:1px 6px">미등록</span>`)}
+        </div>
+        <span class="inquiry-thread-time">${esc(formatInquiryShortDateTime(t.lastTimestamp))}</span>
+      </div>
+      <div class="inquiry-thread-sub">${esc(subPhone)}${accessibleCust?.stage ? ` · ${esc(accessibleCust.stage)}` : ''}</div>
+      <div class="inquiry-thread-bottom">
+        <span class="inquiry-thread-preview">${esc(previewPrefix + (t.lastMessage || ''))}</span>
+        ${unread > 0 ? `<span class="inquiry-unread-pill">${unread > 99 ? '99+' : unread}</span>` : ''}
+      </div>
+    </button>`;
+  }).join('');
+}
+
+function renderInquiryMessagesHtml() {
+  if (inquiryLoadingMessages && !inquiryMessages.length) {
+    return '<div class="inquiry-chat-empty">대화 내용을 불러오는 중입니다...</div>';
+  }
+  if (!inquiryMessages.length) {
+    return '<div class="inquiry-chat-empty">아직 주고받은 문자 내역이 없습니다.<br><small>아래 입력창에서 첫 문자를 보내보세요.</small></div>';
+  }
+  let lastDateKey = '';
+  return inquiryMessages.map(m => {
+    const dateKey = formatInquiryDateHeader(m.timestamp);
+    const dateHeaderHtml = dateKey && dateKey !== lastDateKey
+      ? `<div class="inquiry-date-divider"><span>${esc(dateKey)}</span></div>`
+      : '';
+    lastDateKey = dateKey;
+    const isOut = m.direction === 'outbound';
+    const sourceLabel = m.source === 'web_outbound'
+      ? (m.senderName ? `웹(${esc(m.senderName)})` : '웹 발송')
+      : (m.source === 'phone_outbound' ? '폰 발송' : '');
+    let statusLabel = '';
+    if (isOut) {
+      if (m.status === 'pending' || m.status === 'processing') statusLabel = '<span class="inquiry-msg-status is-pending">전송대기</span>';
+      else if (m.status === 'failed') statusLabel = `<span class="inquiry-msg-status is-failed" title="${esc(m.errorMessage || '발송 실패')}">발송실패</span>`;
+      else statusLabel = '<span class="inquiry-msg-status is-sent">발송됨</span>';
+    }
+    return `${dateHeaderHtml}<div class="inquiry-msg-row ${isOut ? 'is-out' : 'is-in'}">
+      <div class="inquiry-bubble">
+        <div class="inquiry-bubble-text">${esc(m.message).replace(/\n/g, '<br>')}</div>
+        <div class="inquiry-bubble-meta">
+          ${sourceLabel ? `<span>${sourceLabel}</span>` : ''}
+          ${statusLabel}
+          <span>${esc(formatInquiryTime(m.timestamp))}</span>
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function scrollInquiryChatToBottom() {
+  const box = $('#inquiry-chat-messages');
+  if (box) box.scrollTop = box.scrollHeight;
+}
+
+async function loadInquiryThreads({ silent = false } = {}) {
+  if (!authToken) return;
+  if (!silent) {
+    inquiryLoadingThreads = true;
+    const listEl = $('#inquiry-thread-list');
+    if (listEl) listEl.innerHTML = renderInquiryThreadListHtml();
+  }
+  try {
+    const res = await apiFetch('/api/sms-bridge/threads?limit=200');
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.ok) return;
+    const prevUnread = inquiryTotalUnread;
+    inquiryThreads = Array.isArray(data.threads) ? data.threads : [];
+    inquiryTotalUnread = Number(data.totalUnread || 0);
+    inquiryHeartbeat = data.heartbeat || null;
+
+    if (!inquirySelectedPhone && !inquiryNewPhoneMode && inquiryThreads.length > 0 && page === 'inquiries') {
+      inquirySelectedPhone = inquiryThreads[0].phone;
+      await loadInquiryMessages(inquirySelectedPhone, { silent: false, markRead: true });
+    }
+
+    if (page === 'inquiries') {
+      const listEl = $('#inquiry-thread-list');
+      if (listEl) listEl.innerHTML = renderInquiryThreadListHtml();
+      const hbEl = $('#inquiry-bridge-status');
+      if (hbEl) hbEl.innerHTML = renderInquiryBridgeStatusHtml();
+    } else if (prevUnread !== inquiryTotalUnread) {
+      if (!isUserInteractingWithForm()) render();
+    }
+  } catch {
+    // ignore background errors
+  } finally {
+    inquiryLoadingThreads = false;
+  }
+}
+
+async function loadInquiryMessages(phone, { silent = false, markRead = true } = {}) {
+  const norm = normalizePhoneDigitsClient(phone);
+  if (!norm || !authToken) return;
+  if (!silent) {
+    inquiryLoadingMessages = true;
+    const box = $('#inquiry-chat-messages');
+    if (box) box.innerHTML = renderInquiryMessagesHtml();
+  }
+  try {
+    const res = await apiFetch(`/api/sms-bridge/messages?phone=${encodeURIComponent(norm)}&limit=200`);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.ok) return;
+    if (inquirySelectedPhone !== norm) return;
+
+    const prevLen = inquiryMessages.length;
+    const prevLastId = inquiryMessages[inquiryMessages.length - 1]?.id || '';
+    const box = $('#inquiry-chat-messages');
+    const wasNearBottom = !box || (box.scrollHeight - box.scrollTop - box.clientHeight < 90);
+
+    inquiryMessages = Array.isArray(data.messages) ? data.messages : [];
+    const nextLastId = inquiryMessages[inquiryMessages.length - 1]?.id || '';
+
+    if (box) {
+      box.innerHTML = renderInquiryMessagesHtml();
+      if (!silent || prevLen !== inquiryMessages.length || prevLastId !== nextLastId) {
+        if (wasNearBottom || !silent) scrollInquiryChatToBottom();
+      }
+    }
+
+    const thread = inquiryThreads.find(t => t.phone === norm);
+    if (markRead && thread && Number(thread.unreadCount || 0) > 0) {
+      thread.unreadCount = 0;
+      inquiryTotalUnread = inquiryThreads.reduce((s, t) => s + Number(t.unreadCount || 0), 0);
+      const listEl = $('#inquiry-thread-list');
+      if (listEl) listEl.innerHTML = renderInquiryThreadListHtml();
+      apiFetch('/api/sms-bridge/mark-read', {
+        method: 'POST',
+        body: JSON.stringify({ phone: norm })
+      }).catch(() => {});
+    }
+  } catch {
+    // ignore
+  } finally {
+    inquiryLoadingMessages = false;
+  }
+}
+
+async function sendInquirySms() {
+  if (inquirySending) return;
+  const targetPhone = inquiryNewPhoneMode ? normalizePhoneDigitsClient(inquiryNewPhoneInput) : inquirySelectedPhone;
+  const msg = String(inquiryDraft || '').trim();
+  if (!targetPhone || targetPhone.length < 8) {
+    toast('수신할 고객 전화번호를 입력하거나 대화방을 선택해 주세요.', 'warn');
+    return;
+  }
+  if (!msg) {
+    toast('보낼 문자 내용을 입력해 주세요.', 'warn');
+    return;
+  }
+  const cust = findCustomerByPhone(targetPhone);
+  inquirySending = true;
+  const sendBtn = $('[data-action="inquiry-send"]');
+  if (sendBtn) { sendBtn.disabled = true; sendBtn.textContent = '전송중...'; }
+  try {
+    const res = await apiFetch('/api/sms-bridge/send', {
+      method: 'POST',
+      body: JSON.stringify({
+        phone: targetPhone,
+        message: msg,
+        recipientName: cust?.name || undefined,
+        projectId: cust?.id ? Number(cust.id) : undefined,
+      })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.ok) {
+      throw new Error(data.error || '문자 발송 요청에 실패했습니다.');
+    }
+    inquiryDraft = '';
+    inquiryNewPhoneMode = false;
+    inquiryNewPhoneInput = '';
+    inquirySelectedPhone = data.phone || targetPhone;
+    const inp = $('#inquiry-compose-input');
+    if (inp) inp.value = '';
+    await loadInquiryThreads({ silent: true });
+    await loadInquiryMessages(inquirySelectedPhone, { silent: false, markRead: true });
+    scrollInquiryChatToBottom();
+    toast('010-2666-0883 휴대폰으로 문자 발송을 요청했습니다.');
+  } catch (err) {
+    toast(err?.message || '문자 발송 중 오류가 발생했습니다.', 'err');
+  } finally {
+    inquirySending = false;
+    if (sendBtn) { sendBtn.disabled = false; sendBtn.innerHTML = `${icon('send')}<span>문자 발송</span>`; }
+  }
+}
+
+function renderInquiryBridgeStatusHtml() {
+  const hb = inquiryHeartbeat;
+  const lastPollAt = Number(hb?.lastPollAt || 0);
+  const diffSec = lastPollAt ? Math.floor((Date.now() - lastPollAt) / 1000) : Infinity;
+  const online = diffSec <= 35;
+  const label = online
+    ? `폰 브릿지 연결됨 (${esc(hb?.deviceName || '010-2666-0883')})`
+    : (lastPollAt ? `폰 브릿지 대기중 (마지막 ${Math.floor(diffSec / 60)}분 전)` : '폰 브릿지 미연결');
+  return `<span class="badge ${online ? 'green' : 'gray'}" title="010-2666-0883 안드로이드 SMS 브릿지 상태">${label}</span>`;
+}
+
+function inquiriesPage() {
+  const activeCust = !inquiryNewPhoneMode && inquirySelectedPhone ? findCustomerByPhone(inquirySelectedPhone) : null;
+  const accessibleCust = activeCust ? accessibleC(activeCust.id) : null;
+  const newModeCust = inquiryNewPhoneMode && inquiryNewPhoneInput ? findCustomerByPhone(inquiryNewPhoneInput) : null;
+  const accessibleNewCust = newModeCust ? accessibleC(newModeCust.id) : null;
+  const displayPhone = inquirySelectedPhone ? formatPhoneNumber(inquirySelectedPhone) : '';
+  const bytes = getSmsByteLength(inquiryDraft);
+  const smsTypeLabel = bytes > 90 ? `LMS 장문 (${bytes} byte)` : `SMS 단문 (${bytes}/90 byte)`;
+
+  return pageHead(
+    '문의관리',
+    '010-2666-0883 번호로 수신·발신되는 고객 문자를 실시간 확인하고 바로 답장합니다.',
+    `<span id="inquiry-bridge-status">${renderInquiryBridgeStatusHtml()}</span>
+     ${btn('새로고침', 'inquiry-refresh', 'refresh', 'soft')}
+     ${btn('새 문자 보내기', 'inquiry-new', 'plus', 'primary')}`,
+    '010-2666-0883 SMS INBOX'
+  ) + `
+  <div class="inquiry-shell">
+    <aside class="inquiry-sidebar">
+      <div class="inquiry-sidebar-top">
+        <div class="inquiry-search-wrap">
+          ${icon('search')}
+          <input type="search" id="inquiry-search" class="input" placeholder="고객명, 전화번호, 문자 내용 검색" value="${esc(inquiryQuery)}">
+        </div>
+        <div class="inquiry-filter-tabs">
+          <button type="button" class="btn sm ${inquiryFilter === 'all' ? 'primary' : ''}" data-action="inquiry-filter" data-value="all">전체 (${inquiryThreads.length})</button>
+          <button type="button" class="btn sm ${inquiryFilter === 'unread' ? 'primary' : ''}" data-action="inquiry-filter" data-value="unread">미확인${inquiryTotalUnread > 0 ? ` (${inquiryTotalUnread})` : ''}</button>
+          <button type="button" class="btn sm ${inquiryFilter === 'customer' ? 'primary' : ''}" data-action="inquiry-filter" data-value="customer">등록고객</button>
+        </div>
+      </div>
+      <div class="inquiry-thread-list" id="inquiry-thread-list">
+        ${renderInquiryThreadListHtml()}
+      </div>
+    </aside>
+
+    <section class="inquiry-main">
+      ${inquiryNewPhoneMode ? `
+        <div class="inquiry-chat-head">
+          <div class="inquiry-new-phone-bar">
+            <label for="inquiry-new-phone" style="font-weight:700;font-size:13px;white-space:nowrap">받는 번호</label>
+            <input type="tel" id="inquiry-new-phone" class="input" placeholder="010-0000-0000" value="${esc(inquiryNewPhoneInput)}" style="max-width:220px">
+            ${accessibleNewCust ? `<span class="badge blue">${esc(accessibleNewCust.name)} · ${esc(accessibleNewCust.stage)}</span>
+              <button type="button" class="btn sm soft" data-action="customer" data-id="${accessibleNewCust.id}">${icon('users', 'sm')}<span>고객 상세카드 보기</span></button>` : ''}
+          </div>
+        </div>
+        <div class="inquiry-chat-messages" id="inquiry-chat-messages">
+          <div class="inquiry-chat-empty">받는 분 전화번호를 입력하고 아래에서 문자를 발송하세요.<br><small>발송된 문자는 010-2666-0883 휴대폰 문자함에도 동일하게 기록됩니다.</small></div>
+        </div>
+      ` : (inquirySelectedPhone ? `
+        <div class="inquiry-chat-head">
+          <div class="inquiry-chat-peer">
+            <div class="inquiry-chat-peer-title">
+              <strong>${esc(accessibleCust ? accessibleCust.name : (activeCust ? activeCust.name : displayPhone))}</strong>
+              <span class="inquiry-peer-phone">${esc(displayPhone)}</span>
+              ${accessibleCust ? badge(accessibleCust.stage || '등록고객', stageColor(accessibleCust.stage)) : (activeCust ? badge('고객리스트 등록', 'blue') : badge('미등록 번호', 'gray'))}
+            </div>
+            ${accessibleCust ? `<div class="inquiry-chat-peer-sub">${esc(accessibleCust.product || '')}${accessibleCust.address ? ` · ${esc(accessibleCust.address)}` : ''}${accessibleCust.owner ? ` · 담당: ${esc(accessibleCust.owner)}` : ''}</div>` : `<div class="inquiry-chat-peer-sub">고객리스트에 등록되지 않은 번호입니다.</div>`}
+          </div>
+          <div class="inquiry-chat-actions">
+            ${accessibleCust ? `<button type="button" class="btn sm primary" data-action="customer" data-id="${accessibleCust.id}">${icon('users', 'sm')}<span>고객 상세카드 보기</span></button>` : ''}
+            <button type="button" class="btn sm soft" data-action="inquiry-refresh">${icon('refresh', 'sm')}<span>동기화</span></button>
+          </div>
+        </div>
+        <div class="inquiry-chat-messages" id="inquiry-chat-messages">
+          ${renderInquiryMessagesHtml()}
+        </div>
+      ` : `
+        <div class="inquiry-chat-messages" id="inquiry-chat-messages">
+          <div class="inquiry-chat-empty">좌측에서 고객 대화를 선택하거나 <b>새 문자 보내기</b>를 눌러 문자를 발송하세요.</div>
+        </div>
+      `)}
+
+      <div class="inquiry-composer">
+        <textarea id="inquiry-compose-input" class="input inquiry-compose-textarea" rows="3" placeholder="010-2666-0883 번호로 보낼 답장 내용을 입력하세요... (Ctrl+Enter 전송)" ${(inquirySelectedPhone || inquiryNewPhoneMode) ? '' : 'disabled'}>${esc(inquiryDraft)}</textarea>
+        <div class="inquiry-composer-foot">
+          <span class="inquiry-byte-count" id="inquiry-byte-count">${smsTypeLabel}</span>
+          <button type="button" class="btn primary" data-action="inquiry-send" ${(inquirySelectedPhone || inquiryNewPhoneMode) ? '' : 'disabled'}>${icon('send')}<span>문자 발송</span></button>
+        </div>
+      </div>
+    </section>
+  </div>`;
+}
+
 function customersPage(){
   const c = visibleCustomers();
   const inquiryCount = c.filter(x => Array.isArray(x.quoteInquiries) && x.quoteInquiries.length > 0).length;
@@ -6440,13 +6832,19 @@ if (existingDetail && detailId === c.id) {
 }
 
 const canEditQuoteLinks = true;
+const isPUser = isPartnerUser();
+const productOpts = [...new Set(['창호', '그린리모델링', '주방', '욕실', c.product].filter(Boolean))];
+const partnerOpts = [...new Set(['직영', ...db.partners.map(p => p.name), c.partner].filter(Boolean))];
+const partnerFieldHtml = !isPUser
+  ? selectField('소속 파트너', 'detail-partner', partnerOpts, c.partner || '직영')
+  : `<div class="field"><label for="detail-partner">소속 파트너</label><input class="input" id="detail-partner" value="${esc(c.partner || '직영')}" disabled></div>`;
 const adminQuoteEditorSideBtn = isHqAdminUser() ? btn('견적등록 바로가기', 'go-quote-editor', 'plus', 'primary sm block', `data-id="${id}"`) : '';
 const adminQuoteEditorFooterBtn = isHqAdminUser() ? btn('견적등록 바로가기', 'go-quote-editor', 'plus', 'sm soft', `data-id="${id}"`) : '';
 const quoteShortcutBtn = isPartnerUser() ? btn('본사 견적 요청', 'request-quote', 'plus', 'soft sm', `data-id="${id}"`) : '';
 const quoteSideShortcutBtn = isPartnerUser() ? btn('본사 견적 요청', 'request-quote', 'plus', 'primary sm block', `data-id="${id}"`) : '';
 const displayCustCh = getCustomerChannel(c);
 const chDatalist = `<datalist id="ad-channel-presets">${AD_CHANNEL_PRESETS.map(p => `<option value="${esc(p)}"></option>`).join('')}<option value="직접등록"></option></datalist>`;
-const body=`<div class="customer-detail" data-detail-tab="${tab}"><div class="mobile-cust-strip">${badge(c.status)}${c.label!=='일반'?badge(c.label,c.label==='긴급'?'red':c.label==='완료'?'green':'orange'):''}<span>담당 ${esc(c.owner)}</span>${c.measure?`<span>· 실측 ${esc(c.measure.slice(5))}</span>`:''}<div style="margin-left:auto;display:flex;gap:6px;align-items:center"><button type="button" class="link-chip" data-action="detail-tab" data-value="${tab==='manage'?'notes':'manage'}" data-id="${id}">${tab==='manage'?'상담이력 보기':'상태·링크 변경'}</button></div></div><div class="tabs mobile-detail-tabs">${[['notes','상담이력'],['feedback','피드백'],['quotes','견적'],['contract','계약·결제'],['files','공사자료'],['manage','상태·링크'],['history','히스토리']].map(([v,l])=>`<button class="tab ${tab===v?'active':''}" data-action="detail-tab" data-value="${v}" data-id="${id}">${l}${renderCustomerDetailTabBadgeHtml(c,v)}</button>`).join('')}</div><aside class="detail-side"><div class="detail-box"><h4>${icon('settings')}상태 및 담당자</h4>${selectField('진행구분','detail-status',[...new Set([...getStageNames(),c.status].filter(Boolean))],c.status)}${selectField('진행라벨','detail-label',db.labels.map(l=>l.name),c.label)}${selectField('담당 관리자','detail-owner',getHqOwnerOptions(c.owner),c.owner)}<div class="field"><label for="detail-source" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">유입경로 (채널) <span class="ch-pill ${channelTone(displayCustCh)}">${esc(displayCustCh)}</span></label><input class="input" id="detail-source" name="detail-source" list="ad-channel-presets" value="${esc(displayCustCh)}">${chDatalist}</div>${field('유입 광고캠페인 / 링크명','detail-ad-campaign',c.adCampaign||'')}</div><div class="detail-box"><h4>${icon('calendar')}일정 관리</h4>${field('실측 예정일','detail-measure',c.measure,'date')}${field('시공 예정일','detail-build',c.build,'date')}</div><div class="detail-box links"><h4>${icon('link')}견적 링크 · 내관도</h4><div style="display:flex;flex-direction:column;gap:8px">${quoteLinkSideRow('가견적',c.roughQuoteUrl,'rough-quote-link',id,canEditQuoteLinks)}${quoteLinkSideRow('최종견적',c.finalQuoteUrl,'final-quote-link',id,canEditQuoteLinks)}${linkRow('내관도',c.drawing,'drawing',id,'내관도 관리')}</div></div><div class="detail-box links"><h4>${icon('file')}모바일 견적서</h4><div style="display:flex;flex-direction:column;gap:8px">${quoteSideShortcutBtn}${mobileQuoteSideRow('가견적','가견적',c.roughQuote,id)}${mobileQuoteSideRow('최종견적','최종견적',c.finalQuote,id)}${adminQuoteEditorSideBtn}</div></div><div class="cust-side-actions">${btn('변경사항 저장','save-customer','check','primary block',`data-id="${id}"`)}${custContracts.length?btn('계약관리에서 보기','go-customer-contracts','external','soft block',`data-id="${id}"`):''}</div></aside><section class="detail-center"><div class="tabs desktop-detail-tabs">${[['notes','상담이력'],['feedback','피드백'],['quotes','견적'],['contract','계약·결제'],['files','공사자료']].map(([v,l])=>`<button class="tab ${tab===v?'active':''}" data-action="detail-tab" data-value="${v}" data-id="${id}">${l}${renderCustomerDetailTabBadgeHtml(c,v)}</button>`).join('')}</div><div class="detail-content">${content}</div>${['notes','feedback'].includes(tab)?`<form class="note-compose" data-submit="note" data-id="${id}" data-type="${tab}"><div class="compose-top"><span>작성자 ${esc(getActiveUser().name)}</span><label><input type="checkbox" name="important"> 중요</label></div><div class="compose-box"><textarea name="note" placeholder="${tab==='notes'?'상담 내용과 다음 진행사항을 기록하세요.':'영업지원팀 피드백을 기록하세요.'}" aria-label="상담 내용" required></textarea><button type="submit" class="btn primary" aria-label="기록 등록">${icon('send')}</button></div></form>`:''}</section><aside class="detail-history">${renderCustomerHistoryHtml(c,displayCustCh)}</aside></div>`;
+const body=`<div class="customer-detail" data-detail-tab="${tab}"><div class="mobile-cust-strip">${badge(c.status)}${c.label!=='일반'?badge(c.label,c.label==='긴급'?'red':c.label==='완료'?'green':'orange'):''}<span>담당 ${esc(c.owner)}</span>${c.measure?`<span>· 실측 ${esc(c.measure.slice(5))}</span>`:''}<div style="margin-left:auto;display:flex;gap:6px;align-items:center"><button type="button" class="link-chip" data-action="detail-tab" data-value="${tab==='manage'?'notes':'manage'}" data-id="${id}">${tab==='manage'?'상담이력 보기':'상태·링크 변경'}</button></div></div><div class="tabs mobile-detail-tabs">${[['notes','상담이력'],['feedback','피드백'],['quotes','견적'],['contract','계약·결제'],['files','공사자료'],['manage','상태·링크'],['history','히스토리']].map(([v,l])=>`<button class="tab ${tab===v?'active':''}" data-action="detail-tab" data-value="${v}" data-id="${id}">${l}${renderCustomerDetailTabBadgeHtml(c,v)}</button>`).join('')}</div><aside class="detail-side"><div class="detail-box"><h4>${icon('edit')}고객 기본정보</h4>${field('고객명','detail-name',c.name||'')}${field('연락처','detail-phone',c.phone||'','tel')}<div class="field"><label for="detail-address">공사 주소</label><div style="display:flex;gap:6px;align-items:center"><input class="input" id="detail-address" name="detail-address" type="text" value="${esc(c.address||'')}" style="flex:1;min-width:0"><button type="button" class="btn secondary sm" data-action="search-detail-address" style="white-space:nowrap;flex-shrink:0">${icon('search','sm')} 검색</button></div><div id="detail-addr-search-wrap" hidden style="margin-top:8px;border:1px solid #cbd5e1;border-radius:8px;overflow:hidden;background:#fff"><div style="display:flex;justify-content:space-between;align-items:center;padding:6px 10px;background:#f8fafc;border-bottom:1px solid #e2e8f0;font-size:12px;font-weight:600;color:#334155"><span>주소 검색</span><button type="button" class="btn sm soft" data-action="close-detail-addr-search">닫기</button></div><div id="detail-addr-search-body" style="width:100%;height:320px"></div></div></div>${selectField('상품군','detail-product',productOpts,c.product||'창호')}${partnerFieldHtml}</div><div class="detail-box"><h4>${icon('settings')}상태 및 담당자</h4>${selectField('진행구분','detail-status',[...new Set([...getStageNames(),c.status].filter(Boolean))],c.status)}${selectField('진행라벨','detail-label',db.labels.map(l=>l.name),c.label)}${selectField('담당 관리자','detail-owner',getHqOwnerOptions(c.owner),c.owner)}<div class="field"><label for="detail-source" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">유입경로 (채널) <span class="ch-pill ${channelTone(displayCustCh)}">${esc(displayCustCh)}</span></label><input class="input" id="detail-source" name="detail-source" list="ad-channel-presets" value="${esc(displayCustCh)}">${chDatalist}</div>${field('유입 광고캠페인 / 링크명','detail-ad-campaign',c.adCampaign||'')}</div><div class="detail-box"><h4>${icon('calendar')}일정 관리</h4>${field('실측 예정일','detail-measure',c.measure,'date')}${field('시공 예정일','detail-build',c.build,'date')}</div><div class="detail-box links"><h4>${icon('link')}견적 링크 · 내관도</h4><div style="display:flex;flex-direction:column;gap:8px">${quoteLinkSideRow('가견적',c.roughQuoteUrl,'rough-quote-link',id,canEditQuoteLinks)}${quoteLinkSideRow('최종견적',c.finalQuoteUrl,'final-quote-link',id,canEditQuoteLinks)}${linkRow('내관도',c.drawing,'drawing',id,'내관도 관리')}</div></div><div class="detail-box links"><h4>${icon('file')}모바일 견적서</h4><div style="display:flex;flex-direction:column;gap:8px">${quoteSideShortcutBtn}${mobileQuoteSideRow('가견적','가견적',c.roughQuote,id)}${mobileQuoteSideRow('최종견적','최종견적',c.finalQuote,id)}${adminQuoteEditorSideBtn}</div></div><div class="cust-side-actions">${btn('변경사항 저장','save-customer','check','primary block',`data-id="${id}"`)}${custContracts.length?btn('계약관리에서 보기','go-customer-contracts','external','soft block',`data-id="${id}"`):''}</div></aside><section class="detail-center"><div class="tabs desktop-detail-tabs">${[['notes','상담이력'],['feedback','피드백'],['quotes','견적'],['contract','계약·결제'],['files','공사자료']].map(([v,l])=>`<button class="tab ${tab===v?'active':''}" data-action="detail-tab" data-value="${v}" data-id="${id}">${l}${renderCustomerDetailTabBadgeHtml(c,v)}</button>`).join('')}</div><div class="detail-content">${content}</div>${['notes','feedback'].includes(tab)?`<form class="note-compose" data-submit="note" data-id="${id}" data-type="${tab}"><div class="compose-top"><span>작성자 ${esc(getActiveUser().name)}</span><label><input type="checkbox" name="important"> 중요</label></div><div class="compose-box"><textarea name="note" placeholder="${tab==='notes'?'상담 내용과 다음 진행사항을 기록하세요.':'영업지원팀 피드백을 기록하세요.'}" aria-label="상담 내용" required></textarea><button type="submit" class="btn primary" aria-label="기록 등록">${icon('send')}</button></div></form>`:''}</section><aside class="detail-history">${renderCustomerHistoryHtml(c,displayCustCh)}</aside></div>`;
 const detailFooter = `<small>고객 상태: ${badge(c.status)}${custContracts.length ? ` · 계약 <b>${custContracts.length}건</b>` : ''} · ${esc(c.product)} · ${esc(c.partner)}</small>${custContracts.length ? btn('계약관리 이동', 'go-customer-contracts', 'external', 'sm soft', `data-id="${id}"`) : ''}${quoteShortcutBtn}${adminQuoteEditorFooterBtn}${c.quote ? btn('모바일 견적 미리보기', 'preview', 'eye', 'sm soft', `data-id="${id}"`) : ''}${btn('닫기', 'close', '', 'sm')}`;
 openDialog(`${esc(c.name)} <span style="font-size:11px;font-weight:400;color:#91a6c9;margin-left:8px">No. ${c.id}</span>`,body,detailFooter,'wide',`${esc(c.phone)}　｜　${esc(c.address)}`,true);detailId=c.id;detailTab=tab;
 if (!wasAlreadyOpen) loadCustomerDetail(c.id);
@@ -6481,9 +6879,14 @@ function loadDaumPostcodeScript() {
   return _daumPostcodePromise;
 }
 
-async function openCustomerAddressSearch() {
-  const wrap = document.getElementById('cust-addr-search-wrap');
-  const body = document.getElementById('cust-addr-search-body');
+async function openCustomerAddressSearch(
+  targetBaseId = 'cust-address-base',
+  wrapId = 'cust-addr-search-wrap',
+  bodyId = 'cust-addr-search-body',
+  focusAfterId = 'cust-address-detail'
+) {
+  const wrap = document.getElementById(wrapId);
+  const body = document.getElementById(bodyId);
   if (!wrap || !body) return;
   wrap.hidden = false;
   body.innerHTML = '<div style="padding:24px;text-align:center;font-size:13px;color:#64748b">주소 검색창을 불러오는 중입니다...</div>';
@@ -6505,16 +6908,16 @@ async function openCustomerAddressSearch() {
         const jibunFull = `${zone}${jibun}${extra}`.trim();
         const primary = roadFull || jibunFull;
 
-        const baseInput = document.getElementById('cust-address-base');
-        const detailInput = document.getElementById('cust-address-detail');
+        const baseInput = document.getElementById(targetBaseId);
+        const focusInput = focusAfterId ? document.getElementById(focusAfterId) : null;
         const infoBox = document.getElementById('cust-addr-extra-info');
         if (baseInput) baseInput.value = primary;
-        if (infoBox) {
+        if (infoBox && targetBaseId === 'cust-address-base') {
           infoBox.hidden = true;
           infoBox.innerHTML = '';
         }
         wrap.hidden = true;
-        if (detailInput) detailInput.focus();
+        if (focusInput) focusInput.focus();
       }
     }).embed(body);
   } catch (err) {
@@ -8728,7 +9131,7 @@ document.addEventListener('click',async e=>{
   const el=e.target.closest('[data-action]');
   if(!el)return;
   const a=el.dataset.action,id=el.dataset.id,v=el.dataset.value;
-switch(a){case'toggle-nav':setMobileNav(!mobileNavOpen);break;case'close-nav':setMobileNav(false);break;case'refresh-data':{const seq=++navSyncSeq;navSyncing=true;render();syncFromServer().then(()=>{if(seq!==navSyncSeq)return;navSyncing=false;render();toast('최신 서버 데이터를 불러왔습니다.');}).catch(()=>{if(seq!==navSyncSeq)return;navSyncing=false;render();});break;}case'nav':{setMobileNav(false);page=el.dataset.page;selected.clear();selectedQuotes.clear();const seq=++navSyncSeq;navSyncing=true;render();window.scrollTo(0,0);syncFromServer().then(()=>{if(seq!==navSyncSeq)return;navSyncing=false;render();if(page==='stats')refreshAnalytics();toast('최신 서버 데이터를 새로고침했습니다.');}).catch(()=>{if(seq!==navSyncSeq)return;navSyncing=false;render();});break;}case'close':closeDialog();break;case'customer':openCustomer(id);break;case'new-customer':openNewCustomer();break;case'open-daangn-sync':openDaangnSyncDialog();break;case'run-daangn-sheet-sync':runDaangnSheetSync();break;case'copy-daangn-apps-script':{const code=getDaangnAppsScriptCode();if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(code).then(()=>toast('Apps Script 코드가 클립보드에 복사되었습니다.'));}else{const ta=document.getElementById('daangn-apps-script-box');if(ta){ta.select();document.execCommand('copy');toast('Apps Script 코드가 복사되었습니다.');}}break;}case'search-cust-address':openCustomerAddressSearch();break;case'close-cust-addr-search':{const w=document.getElementById('cust-addr-search-wrap');if(w)w.hidden=true;break;}case'use-cust-addr-variant':{const inp=document.getElementById('cust-address-base');if(inp&&v){inp.value=v;const det=document.getElementById('cust-address-detail');if(det)det.focus();}break;}case'customer-tab':customerTab=v;render();break;case'filter-all':stageFilter='';customerTab='all';render();break;case'filter-stage':stageFilter=v;customerTab='all';render();break;case'reset-filters':query='';stageFilter='';productFilter='';partnerFilter='';sourceFilter='';linkFilter='';periodFilter='all';customerTab='all';render();break;case'clear-link-filter':linkFilter='';render();break;case'go-products-links':page='products';render();window.scrollTo(0,0);break;case'product-link-cat':productLinkCatFilter=v||'all';render();break;case'jump-link-customers':{
+switch(a){case'toggle-nav':setMobileNav(!mobileNavOpen);break;case'close-nav':setMobileNav(false);break;case'refresh-data':{const seq=++navSyncSeq;navSyncing=true;render();syncFromServer().then(()=>{if(seq!==navSyncSeq)return;navSyncing=false;render();toast('최신 서버 데이터를 불러왔습니다.');}).catch(()=>{if(seq!==navSyncSeq)return;navSyncing=false;render();});break;}case'nav':{setMobileNav(false);page=el.dataset.page;selected.clear();selectedQuotes.clear();const seq=++navSyncSeq;navSyncing=true;render();window.scrollTo(0,0);if(page==='inquiries'){loadInquiryThreads();}syncFromServer().then(()=>{if(seq!==navSyncSeq)return;navSyncing=false;render();if(page==='stats')refreshAnalytics();if(page==='inquiries')loadInquiryThreads({silent:true});toast('최신 서버 데이터를 새로고침했습니다.');}).catch(()=>{if(seq!==navSyncSeq)return;navSyncing=false;render();});break;}case'close':closeDialog();break;case'customer':openCustomer(id);break;case'inquiry-select':{const phone=el.dataset.phone||'';if(phone){inquiryNewPhoneMode=false;inquirySelectedPhone=phone;render();loadInquiryMessages(phone,{silent:false,markRead:true});}break;}case'inquiry-filter':{inquiryFilter=v||'all';const listEl=$('#inquiry-thread-list');if(listEl)listEl.innerHTML=renderInquiryThreadListHtml();$$('[data-action="inquiry-filter"]').forEach(b=>b.classList.toggle('primary',b.dataset.value===inquiryFilter));break;}case'inquiry-refresh':{loadInquiryThreads({silent:false});if(inquirySelectedPhone&&!inquiryNewPhoneMode)loadInquiryMessages(inquirySelectedPhone,{silent:false,markRead:true});toast('문자 내역을 동기화했습니다.');break;}case'inquiry-new':{inquiryNewPhoneMode=true;inquiryNewPhoneInput='';render();const inp=$('#inquiry-new-phone');if(inp)inp.focus();break;}case'inquiry-send':{sendInquirySms();break;}case'new-customer':openNewCustomer();break;case'open-daangn-sync':openDaangnSyncDialog();break;case'run-daangn-sheet-sync':runDaangnSheetSync();break;case'copy-daangn-apps-script':{const code=getDaangnAppsScriptCode();if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(code).then(()=>toast('Apps Script 코드가 클립보드에 복사되었습니다.'));}else{const ta=document.getElementById('daangn-apps-script-box');if(ta){ta.select();document.execCommand('copy');toast('Apps Script 코드가 복사되었습니다.');}}break;}case'search-cust-address':openCustomerAddressSearch();break;case'close-cust-addr-search':{const w=document.getElementById('cust-addr-search-wrap');if(w)w.hidden=true;break;}case'search-detail-address':openCustomerAddressSearch('detail-address','detail-addr-search-wrap','detail-addr-search-body','detail-address');break;case'close-detail-addr-search':{const w=document.getElementById('detail-addr-search-wrap');if(w)w.hidden=true;break;}case'use-cust-addr-variant':{const inp=document.getElementById('cust-address-base');if(inp&&v){inp.value=v;const det=document.getElementById('cust-address-detail');if(det)det.focus();}break;}case'customer-tab':customerTab=v;render();break;case'filter-all':stageFilter='';customerTab='all';render();break;case'filter-stage':stageFilter=v;customerTab='all';render();break;case'reset-filters':query='';stageFilter='';productFilter='';partnerFilter='';sourceFilter='';linkFilter='';periodFilter='all';customerTab='all';render();break;case'clear-link-filter':linkFilter='';render();break;case'go-products-links':page='products';render();window.scrollTo(0,0);break;case'product-link-cat':productLinkCatFilter=v||'all';render();break;case'jump-link-customers':{
   const targetLink = (db.landingLinks || []).find(ll => Number(ll.id) === Number(id));
   linkFilter = String(id || '');
   sourceFilter = targetLink?.channel || '';
@@ -9199,26 +9602,70 @@ case'open-customer-window':{
 case'save-customer':{
     const c=accessibleC(id);
     if(!c)break;
+    const nextName = ($('#detail-name')?.value ?? '').trim();
+    const nextPhone = ($('#detail-phone')?.value ?? '').trim();
+    const nextAddress = ($('#detail-address')?.value ?? '').trim();
+    if (!nextName || !nextPhone || !nextAddress) {
+      toast('고객명, 연락처, 공사 주소를 모두 입력해 주세요.');
+      break;
+    }
     const changes=[];
+    const basicFields = [
+      ['name', 'detail-name', '고객명'],
+      ['phone', 'detail-phone', '연락처'],
+      ['address', 'detail-address', '주소'],
+      ['product', 'detail-product', '상품군'],
+    ];
+    if (!isPartnerUser()) {
+      basicFields.push(['partner', 'detail-partner', '소속 파트너']);
+    }
+    for (const [key, sel, label] of basicFields) {
+      const val = ($('#' + sel)?.value ?? '').trim();
+      if (val && (c[key] || '') !== val) {
+        changes.push(label + ': ' + (c[key] || '미정') + ' → ' + val);
+        c[key] = val;
+      }
+    }
     for(const [key,sel,label] of [['status','detail-status','진행구분'],['label','detail-label','라벨'],['owner','detail-owner','담당자'],['source','detail-source','유입채널'],['adCampaign','detail-ad-campaign','광고캠페인'],['measure','detail-measure','실측일'],['build','detail-build','시공일']]){
       const val=$('#'+sel)?.value ?? '';
       if((c[key]||'')!==val){changes.push(label+': '+(c[key]||'미정')+' → '+(val||'미정'));c[key]=val}
     }
     c.adChannel = c.source;
+    if (!changes.length) {
+      toast('변경된 내용이 없습니다.');
+      break;
+    }
     try {
+      const payload = {
+        name: c.name,
+        phone: c.phone,
+        address: c.address,
+        product: c.product,
+        status: c.status,
+        label: c.label,
+        owner: c.owner,
+        source: c.source,
+        adCampaign: c.adCampaign,
+        measure: c.measure,
+        build: c.build
+      };
+      if (!isPartnerUser()) payload.partner = c.partner;
       const res = await apiFetch('/api/customers/' + id, {
         method: 'PATCH',
-        body: { status: c.status, label: c.label, owner: c.owner, source: c.source, adCampaign: c.adCampaign, measure: c.measure, build: c.build }
+        body: payload
       });
-      if (res.ok) await syncFromServer();
-    } catch (err) {}
-    if(changes.length){
-      audit(id,changes.join(' / '));
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.error || '고객 정보 저장에 실패했습니다.');
+      }
+      await syncFromServer();
+      audit(id, changes.join(' / '));
       render();
-      openCustomer(id,detailTab);
+      detailId = null;
+      openCustomer(id, detailTab);
       toast('고객 정보와 변경 이력을 저장했습니다.');
-    } else {
-      toast('변경된 내용이 없습니다.');
+    } catch (err) {
+      toast(err?.message || '고객 정보 저장 중 오류가 발생했습니다.');
     }
     break;
   }
@@ -10675,6 +11122,12 @@ case'request-quote':{
   break;
 }
 }});
+document.addEventListener('keydown', e => {
+  if (e.target.id === 'inquiry-compose-input' && (e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+    e.preventDefault();
+    sendInquirySms();
+  }
+});
 document.addEventListener('input',e=>{
   if (e.target.name === 'phone' || e.target.type === 'tel' || e.target.id === 'phone' || e.target.id?.includes('phone')) {
     const rawVal = e.target.value;
@@ -10691,6 +11144,34 @@ document.addEventListener('input',e=>{
     render();
     const inp = $('#sms-history-search');
     if (inp) { inp.focus(); inp.setSelectionRange(pos, pos); }
+  }
+  if(e.target.id==='inquiry-search'){
+    inquiryQuery = e.target.value;
+    const listEl = $('#inquiry-thread-list');
+    if (listEl) listEl.innerHTML = renderInquiryThreadListHtml();
+  }
+  if(e.target.id==='inquiry-new-phone'){
+    inquiryNewPhoneInput = e.target.value;
+    const cust = findCustomerByPhone(inquiryNewPhoneInput);
+    const acc = cust ? accessibleC(cust.id) : null;
+    const bar = $('.inquiry-new-phone-bar');
+    if (bar) {
+      const existingBadge = bar.querySelector('.inquiry-new-cust-match');
+      if (existingBadge) existingBadge.remove();
+      if (acc) {
+        const span = document.createElement('span');
+        span.className = 'inquiry-new-cust-match';
+        span.style.cssText = 'display:inline-flex;align-items:center;gap:6px';
+        span.innerHTML = `<span class="badge blue">${esc(acc.name)} · ${esc(acc.stage)}</span><button type="button" class="btn sm soft" data-action="customer" data-id="${acc.id}">${icon('users', 'sm')}<span>고객 상세카드 보기</span></button>`;
+        bar.appendChild(span);
+      }
+    }
+  }
+  if(e.target.id==='inquiry-compose-input'){
+    inquiryDraft = e.target.value;
+    const bytes = getSmsByteLength(inquiryDraft);
+    const cnt = $('#inquiry-byte-count');
+    if (cnt) cnt.textContent = bytes > 90 ? `LMS 장문 (${bytes} byte)` : `SMS 단문 (${bytes}/90 byte)`;
   }
   if(e.target.id==='product-link-search'){
     productLinkQuery = e.target.value;

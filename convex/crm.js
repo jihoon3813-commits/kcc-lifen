@@ -200,6 +200,11 @@ export const createCustomerProject = mutation({
 export const updateProject = mutation({
   args: {
     projectId: v.number(),
+    name: v.optional(v.string()),
+    phone: v.optional(v.string()),
+    address: v.optional(v.string()),
+    product: v.optional(v.string()),
+    partner: v.optional(v.string()),
     status: v.optional(v.string()),
     label: v.optional(v.string()),
     owner: v.optional(v.string()),
@@ -224,6 +229,51 @@ export const updateProject = mutation({
     const now = new Date().toISOString();
     const patch = { updatedAt: now };
     const logDetails = [];
+
+    if (args.name !== undefined) {
+      const nextName = String(args.name || "").trim();
+      if (nextName && nextName !== project.customerName) {
+        patch.customerName = nextName;
+        logDetails.push(`고객명 변경: ${project.customerName} → ${nextName}`);
+      }
+    }
+    if (args.phone !== undefined) {
+      const nextPhone = String(args.phone || "").trim();
+      if (nextPhone && nextPhone !== project.customerPhone) {
+        patch.customerPhone = nextPhone;
+        logDetails.push(`연락처 변경: ${project.customerPhone} → ${nextPhone}`);
+      }
+    }
+    if (args.address !== undefined) {
+      const nextAddress = String(args.address || "").trim();
+      if (nextAddress && nextAddress !== project.customerAddress) {
+        patch.customerAddress = nextAddress;
+        logDetails.push(`주소 변경: ${project.customerAddress || "없음"} → ${nextAddress}`);
+      }
+    }
+    if (args.product !== undefined) {
+      const nextProduct = String(args.product || "").trim();
+      if (nextProduct && nextProduct !== project.product) {
+        patch.product = nextProduct;
+        logDetails.push(`상품군 변경: ${project.product} → ${nextProduct}`);
+      }
+    }
+    if (args.partner !== undefined) {
+      const nextPartner = String(args.partner || "").trim();
+      if (nextPartner && nextPartner !== project.partnerName) {
+        patch.partnerName = nextPartner;
+        logDetails.push(`소속 파트너 변경: ${project.partnerName} → ${nextPartner}`);
+      }
+    }
+
+    if (patch.customerName !== undefined || patch.product !== undefined) {
+      const prevAutoTitle = `${project.customerName} 고객 ${project.product} 공사`;
+      if (!project.title || project.title === prevAutoTitle) {
+        const resolvedName = patch.customerName ?? project.customerName;
+        const resolvedProduct = patch.product ?? project.product;
+        patch.title = `${resolvedName} 고객 ${resolvedProduct} 공사`;
+      }
+    }
 
     if (args.status !== undefined && args.status !== project.status) {
       patch.status = args.status;
@@ -295,6 +345,46 @@ export const updateProject = mutation({
 
     await ctx.db.patch(project._id, patch);
 
+    if (
+      patch.customerName !== undefined ||
+      patch.customerPhone !== undefined ||
+      patch.customerAddress !== undefined
+    ) {
+      const nextCustName = patch.customerName ?? project.customerName;
+      const nextCustPhone = patch.customerPhone ?? project.customerPhone;
+      const nextCustAddr = patch.customerAddress ?? project.customerAddress;
+
+      const existingByNextPhone = patch.customerPhone
+        ? await ctx.db
+            .query("customers")
+            .withIndex("by_phone", (q) => q.eq("phone", nextCustPhone))
+            .first()
+        : null;
+      const existingByPrevPhone = await ctx.db
+        .query("customers")
+        .withIndex("by_phone", (q) => q.eq("phone", project.customerPhone))
+        .first();
+
+      const targetCustomer = existingByNextPhone || existingByPrevPhone;
+      if (targetCustomer) {
+        await ctx.db.patch(targetCustomer._id, {
+          name: nextCustName,
+          phone: nextCustPhone,
+          address: nextCustAddr,
+          updatedAt: now,
+        });
+      } else {
+        await ctx.db.insert("customers", {
+          name: nextCustName,
+          phone: nextCustPhone,
+          address: nextCustAddr,
+          marketingAgreed: true,
+          createdAt: now,
+          updatedAt: now,
+        });
+      }
+    }
+
     if (logDetails.length > 0) {
       await ctx.db.insert("auditLogs", {
         projectId: args.projectId,
@@ -308,7 +398,7 @@ export const updateProject = mutation({
         entityKey: `project:${args.projectId}`,
         projectId: args.projectId,
         action: "update",
-        title: `${project.customerName} 고객 (No.${args.projectId})`,
+        title: `${patch.customerName ?? project.customerName} 고객 (No.${args.projectId})`,
         snapshot: { ...project, ...patch },
         savedBy: args.userName || "관리자",
         createdAt: now,
@@ -326,11 +416,11 @@ export const updateProject = mutation({
       found: true,
       project: {
         projectId: project.projectId,
-        customerName: project.customerName,
-        customerPhone: project.customerPhone,
-        customerAddress: project.customerAddress,
-        product: project.product,
-        partnerName: project.partnerName,
+        customerName: patch.customerName ?? project.customerName,
+        customerPhone: patch.customerPhone ?? project.customerPhone,
+        customerAddress: patch.customerAddress ?? project.customerAddress,
+        product: patch.product ?? project.product,
+        partnerName: patch.partnerName ?? project.partnerName,
         ownerName: patch.ownerName ?? project.ownerName,
         status: patch.status ?? project.status,
       },
