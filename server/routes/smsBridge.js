@@ -1,6 +1,10 @@
 import express from 'express';
 import { convexClient, api } from '../convex.js';
 import { requireAuth, requireMenu } from '../middleware/auth.js';
+import {
+  getSmsHistoryPayload,
+  resendSmsOutboxItems,
+} from '../../api/_lib/smsHistoryHelper.js';
 
 const router = express.Router();
 
@@ -66,6 +70,60 @@ router.get('/status', requireAuth, requireMenu('settings'), async (req, res) => 
     return res.json({ ok: true, ...status });
   } catch (err) {
     return res.status(500).json({ ok: false, error: err?.message || 'Status fetch failed' });
+  }
+});
+
+router.get('/history', requireAuth, requireMenu('settings'), async (req, res) => {
+  try {
+    const limit = Number(req.query.limit || 200);
+    const payload = await getSmsHistoryPayload(convexClient, limit);
+    return res.json(payload);
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: err?.message || 'History fetch failed' });
+  }
+});
+
+router.post('/resend', requireAuth, requireMenu('settings'), async (req, res) => {
+  try {
+    const body = req.body || {};
+    const ids = Array.isArray(body.outboxIds) ? body.outboxIds : [body.outboxId];
+    const result = await resendSmsOutboxItems(convexClient, ids);
+    return res.status(result.status || (result.ok ? 200 : 400)).json(result);
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: err?.message || 'Resend failed' });
+  }
+});
+
+router.post('/mark-sent', requireAuth, requireMenu('settings'), async (req, res) => {
+  try {
+    const body = req.body || {};
+    const outboxId = String(body.outboxId || '').trim();
+    if (!outboxId) {
+      return res.status(400).json({ ok: false, error: 'outboxId가 필요합니다.' });
+    }
+    const nextStatus = ['sent', 'failed', 'pending'].includes(body.status) ? body.status : 'sent';
+    const result = await convexClient.mutation(api.smsBridge.markOutboxStatus, {
+      outboxId,
+      status: nextStatus,
+      errorMessage: nextStatus === 'failed' ? body.errorMessage : undefined,
+    });
+    return res.status(result.ok ? 200 : 400).json(result);
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: err?.message || 'Status update failed' });
+  }
+});
+
+router.post('/delete', requireAuth, requireMenu('settings'), async (req, res) => {
+  try {
+    const body = req.body || {};
+    const outboxId = String(body.outboxId || '').trim();
+    if (!outboxId) {
+      return res.status(400).json({ ok: false, error: 'outboxId가 필요합니다.' });
+    }
+    const result = await convexClient.mutation(api.smsBridge.deleteOutboxItem, { outboxId });
+    return res.status(result.ok ? 200 : 400).json(result);
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: err?.message || 'Delete failed' });
   }
 });
 

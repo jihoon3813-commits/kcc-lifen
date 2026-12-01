@@ -316,12 +316,13 @@ export default defineSchema({
     createdAt: v.optional(v.string()),
   }).index("by_project", ["projectId"]),
 
-  // 22. 폰 브릿지 문자 발송 대기열
+  // 22. 폰 브릿지 문자 발송 대기열 및 문자 발송 히스토리
   smsOutbox: defineTable({
     receiverPhone: v.string(),
     title: v.optional(v.string()),
     message: v.string(),
     status: v.string(), // 'pending' | 'processing' | 'sent' | 'failed'
+    provider: v.optional(v.string()),
     projectId: v.optional(v.number()),
     quoteId: v.optional(v.number()),
     recipientName: v.optional(v.string()),

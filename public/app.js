@@ -5651,6 +5651,224 @@ function renderQuotePhoneSettingsPanel(){
   </div>`;
 }
 
+let smsHistoryState = {
+  loading: false,
+  loaded: false,
+  error: '',
+  statusFilter: 'all',
+  phoneFilter: '',
+  query: '',
+  heartbeat: null,
+  counts: { total: 0, pending: 0, processing: 0, sent: 0, failed: 0 },
+  items: [],
+  recipients: [],
+  messaging: { enabled: false, smsProvider: 'phone_bridge', smsReady: false }
+};
+
+async function loadSmsHistoryData(forceRender = true) {
+  smsHistoryState.loading = true;
+  smsHistoryState.error = '';
+  if (forceRender && page === 'settings' && settingsTab === 'sms-history') render();
+  try {
+    const res = await apiFetch('/api/sms-bridge/history?limit=200');
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.ok) {
+      throw new Error(data.error || '문자 발송 히스토리를 불러오지 못했습니다.');
+    }
+    smsHistoryState.loaded = true;
+    smsHistoryState.needsConvexDeploy = Boolean(data.needsConvexDeploy);
+    smsHistoryState.heartbeat = data.heartbeat || null;
+    smsHistoryState.counts = data.counts || { total: 0, pending: 0, processing: 0, sent: 0, failed: 0 };
+    smsHistoryState.items = Array.isArray(data.items) ? data.items : [];
+    smsHistoryState.recipients = Array.isArray(data.recipients) ? data.recipients : [];
+    smsHistoryState.messaging = data.messaging || { enabled: false, smsProvider: 'phone_bridge', smsReady: false };
+  } catch (err) {
+    smsHistoryState.error = err?.message || '문자 발송 히스토리를 불러오지 못했습니다.';
+  } finally {
+    smsHistoryState.loading = false;
+    if (forceRender && page === 'settings' && settingsTab === 'sms-history') render();
+  }
+}
+
+function formatSmsTime(ts) {
+  if (!ts) return '-';
+  const d = new Date(Number(ts));
+  if (Number.isNaN(d.getTime())) return '-';
+  return d.toLocaleString('ko-KR', {
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false
+  });
+}
+
+function renderSmsStatusBadge(st) {
+  if (st === 'sent') return badge('발송완료', 'green');
+  if (st === 'failed') return badge('발송실패', 'red');
+  if (st === 'processing') return badge('처리중', 'blue');
+  return badge('대기중(미발송)', 'orange');
+}
+
+function renderSmsHistoryPanel() {
+  if (!smsHistoryState.loaded && !smsHistoryState.loading && !smsHistoryState.error) {
+    setTimeout(() => loadSmsHistoryData(true), 0);
+  }
+  const st = smsHistoryState;
+  const hb = st.heartbeat;
+  const hbAlive = hb?.lastPollAt && (Date.now() - Number(hb.lastPollAt) < 35000);
+  const providerLabel = getMessagingProviderLabel(st.messaging?.smsProvider || 'phone_bridge');
+  const pendingTotal = Number(st.counts?.pending || 0) + Number(st.counts?.processing || 0);
+  const failedTotal = Number(st.counts?.failed || 0);
+  const sentTotal = Number(st.counts?.sent || 0);
+
+  const bridgeSummaryHtml = st.messaging?.smsProvider === 'phone_bridge'
+    ? (hbAlive
+        ? `<span class="badge green">폰 브릿지 연결됨 (${esc(hb.deviceName || '휴대폰')} · ${formatSmsTime(hb.lastPollAt)})</span>`
+        : `<span class="badge red">폰 브릿지 미연결 / 꺼짐 ${hb?.lastPollAt ? `(마지막: ${formatSmsTime(hb.lastPollAt)})` : '(폴링 이력 없음)'}</span>`)
+    : `<span class="badge ${st.messaging?.smsReady ? 'green' : 'gray'}">발송수단: ${esc(providerLabel)}</span>`;
+
+  const recipientsHtml = st.recipients.length
+    ? st.recipients.map((r) => {
+        const isSelected = st.phoneFilter && st.phoneFilter === r.phoneDigits;
+        const latest = r.latestItem;
+        let trackBadge = badge('이력없음', 'gray');
+        if (latest) {
+          if (latest.status === 'sent' && r.pendingCount === 0 && r.failedCount === 0) trackBadge = badge('정상 발송', 'green');
+          else if (r.failedCount > 0) trackBadge = badge(`실패 ${r.failedCount}건`, 'red');
+          else if (r.pendingCount > 0) trackBadge = badge(`미발송 ${r.pendingCount}건`, 'orange');
+          else trackBadge = renderSmsStatusBadge(latest.status);
+        }
+        const activeFlags = [
+          r.notifyPrefs?.newCustomer?.sms ? '신규고객' : '',
+          r.notifyPrefs?.newQuote?.sms ? '견적생성' : '',
+          r.notifyPrefs?.roughQuoteRequest?.sms ? '가견적요청' : '',
+          r.notifyPrefs?.finalQuoteRequest?.sms ? '최종견적요청' : ''
+        ].filter(Boolean);
+        return `<div class="settings-row" style="cursor:pointer;border:${isSelected ? '1.5px solid #2563eb' : '1px solid var(--border)'};background:${isSelected ? '#eff6ff' : '#fff'};border-radius:10px;padding:10px 12px;margin-bottom:8px" data-action="sms-history-filter-phone" data-phone="${esc(r.phoneDigits)}">
+          <div class="grow">
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+              <b>${esc(r.name)}</b>
+              <span class="row-code">@${esc(r.username)}</span>
+              <span style="font-size:12px;color:var(--muted)">${esc(r.phone || '연락처 미등록')}</span>
+              ${trackBadge}
+            </div>
+            <small style="display:block;margin-top:4px;color:var(--muted)">
+              수신설정: ${activeFlags.length ? activeFlags.join(' · ') : '문자 알림 모두 OFF'}
+              · 누적 ${r.totalCount}건 (완료 ${r.sentCount} / 대기 ${r.pendingCount} / 실패 ${r.failedCount})
+              ${latest ? ` · 최근: ${formatSmsTime(latest.sentAt || latest.createdAt)}` : ''}
+            </small>
+          </div>
+          <span class="badge ${isSelected ? 'blue' : 'gray'}">${isSelected ? '선택됨' : '이력 보기'}</span>
+        </div>`;
+      }).join('')
+    : '<div class="notice-text">본사/관리자 수신 대상자가 없습니다.</div>';
+
+  const q = String(st.query || '').trim().toLowerCase();
+  const filteredItems = st.items.filter((item) => {
+    if (st.statusFilter === 'pending' && item.status !== 'pending' && item.status !== 'processing') return false;
+    if (st.statusFilter === 'sent' && item.status !== 'sent') return false;
+    if (st.statusFilter === 'failed' && item.status !== 'failed') return false;
+    const itemDigits = String(item.receiverPhone || '').replace(/\D/g, '');
+    if (st.phoneFilter && itemDigits !== st.phoneFilter) return false;
+    if (q) {
+      const hay = `${item.recipientName} ${item.receiverPhone} ${item.title} ${item.message} ${item.errorMessage}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  const unsentFilteredIds = filteredItems
+    .filter((x) => x.status !== 'sent')
+    .map((x) => x.outboxId);
+
+  const rowsHtml = filteredItems.length
+    ? filteredItems.map((item) => {
+        const digits = String(item.receiverPhone || '').replace(/\D/g, '');
+        const smsHref = digits ? `sms:${digits}?body=${encodeURIComponent(item.message || '')}` : '#';
+        const previewMsg = String(item.message || '').replace(/\s+/g, ' ').slice(0, 72);
+        return `<tr>
+          <td data-label="상태">${renderSmsStatusBadge(item.status)}<div style="font-size:11px;color:var(--muted);margin-top:2px">${esc(getMessagingProviderLabel(item.provider || 'phone_bridge'))}</div></td>
+          <td data-label="수신자"><b>${esc(item.recipientName || '미지정')}</b><div style="font-size:12px;color:var(--muted)">${esc(item.receiverPhone)}</div></td>
+          <td data-label="내용">
+            <div style="font-weight:600;font-size:12px">${esc(item.title || '문자 알림')}</div>
+            <div style="font-size:12px;color:var(--muted);margin-top:2px">${esc(previewMsg)}${String(item.message || '').length > 72 ? '…' : ''}</div>
+            ${item.errorMessage ? `<div style="font-size:11px;color:#dc2626;margin-top:2px">사유: ${esc(item.errorMessage)}</div>` : ''}
+          </td>
+          <td data-label="시각" style="font-size:12px;white-space:nowrap">
+            <div>요청: ${formatSmsTime(item.createdAt)}</div>
+            <div style="color:var(--muted)">완료: ${formatSmsTime(item.sentAt)}</div>
+          </td>
+          <td data-label="수동 제어">
+            <div style="display:flex;gap:4px;flex-wrap:wrap">
+              <button type="button" class="btn sm" data-action="sms-history-view" data-id="${esc(item.outboxId)}">전문</button>
+              <button type="button" class="btn sm soft" data-action="sms-history-resend" data-id="${esc(item.outboxId)}">재발송</button>
+              ${item.status !== 'sent' ? `<a class="btn sm" href="${smsHref}">직접문자</a><button type="button" class="btn sm primary" data-action="sms-history-mark-sent" data-id="${esc(item.outboxId)}">완료처리</button>` : ''}
+              <button type="button" class="icon-btn sm" data-action="sms-history-delete" data-id="${esc(item.outboxId)}" title="이력 삭제">${icon('trash')}</button>
+            </div>
+          </td>
+        </tr>`;
+      }).join('')
+    : `<tr><td colspan="5" style="text-align:center;padding:24px;color:var(--muted)">${st.loading ? '발송 히스토리를 불러오는 중입니다...' : '조건에 해당하는 문자 발송 이력이 없습니다.'}</td></tr>`;
+
+  return `
+    <div class="panel-head">
+      <div>
+        <h3>문자 발송 히스토리 · 수신자 추적</h3>
+        <p>담당자 명단별 실제 발송 성공/대기/실패 여부를 추적하고, 휴대폰 꺼짐 등으로 미발송된 건을 수동 재발송할 수 있습니다.</p>
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">
+        ${unsentFilteredIds.length ? `<button type="button" class="btn sm primary" data-action="sms-history-resend-all">${icon('send')}미발송 ${unsentFilteredIds.length}건 일괄 재발송</button>` : ''}
+        <button type="button" class="btn sm" data-action="sms-history-refresh">${icon('refresh')}새로고침</button>
+      </div>
+    </div>
+    <div class="panel-pad">
+      ${st.error ? `<div class="notice-text" style="border-color:#fecaca;background:#fef2f2;color:#b91c1c;margin-bottom:12px">${esc(st.error)}</div>` : ''}
+      ${st.needsConvexDeploy ? `<div class="notice-text" style="border-color:#fde68a;background:#fffbeb;color:#92400e;margin-bottom:12px">Convex에 새 함수(<code>smsBridge:listHistory</code>)가 아직 배포되지 않아 최근 10건 요약만 표시 중입니다. 전체 이력·재발송·완료처리 기능을 사용하려면 터미널에서 <code>npx convex deploy</code>를 실행해 주세요.</div>` : ''}
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px">
+        ${bridgeSummaryHtml}
+        <span class="badge gray">전체 ${st.counts?.total || 0}건</span>
+        <span class="badge green">발송완료 ${sentTotal}건</span>
+        <span class="badge orange">대기중(미발송) ${pendingTotal}건</span>
+        <span class="badge red">실패 ${failedTotal}건</span>
+      </div>
+
+      <div style="margin-bottom:18px">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
+          <h4 style="margin:0;font-size:13px">자동 연동 수신자 명단 (${st.recipients.length}명 · 본사/관리자)</h4>
+          ${st.phoneFilter ? `<button type="button" class="menu-mini-link" data-action="sms-history-filter-phone" data-phone="">전체 수신자 보기</button>` : ''}
+        </div>
+        ${recipientsHtml}
+      </div>
+
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
+        ${[
+          ['all', '전체'],
+          ['pending', `미발송/대기 (${pendingTotal})`],
+          ['sent', `발송완료 (${sentTotal})`],
+          ['failed', `실패 (${failedTotal})`]
+        ].map(([k, lbl]) => `<button type="button" class="btn sm ${st.statusFilter === k ? 'primary' : ''}" data-action="sms-history-filter-status" data-value="${k}">${lbl}</button>`).join('')}
+        <input type="search" class="input" id="sms-history-search" placeholder="이름, 연락처, 내용 검색" value="${esc(st.query)}" style="max-width:220px;margin-left:auto">
+      </div>
+
+      <div class="table-wrap">
+        <table class="table">
+          <thead>
+            <tr>
+              <th style="width:120px">상태</th>
+              <th style="width:140px">수신자</th>
+              <th>발송 내용</th>
+              <th style="width:155px">시각</th>
+              <th style="width:210px">수동 제어</th>
+            </tr>
+          </thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+      </div>
+    </div>`;
+}
+
 function settingsPage(){
   const tabs=[
     ['archive','복구 보관함','shield'],
@@ -5659,6 +5877,7 @@ function settingsPage(){
     ['contract-statuses','계약·수납상태','contract'],
     ['forms','양식관리','file'],
     ['users','계정·사용자관리','users'],
+    ['sms-history','문자 발송 히스토리','send'],
     ['quote-phone','견적 상담 설정','phone'],
     ['integrations','외부 연동','link'],
     ['reset','초기화 설정','refresh']
@@ -5670,6 +5889,7 @@ function settingsPage(){
   if(settingsTab==='contract-statuses')content=renderContractStatusesSettingsPanel();
   if(settingsTab==='forms')content=renderFormsSettingsPanel();
   if(settingsTab==='users')content=renderUsersSettingsPanel();
+  if(settingsTab==='sms-history')content=renderSmsHistoryPanel();
   if(settingsTab==='quote-phone')content=renderQuotePhoneSettingsPanel();
   if(settingsTab==='integrations'){
     const msgSt = messagingStatusCache || {};
@@ -8551,7 +8771,7 @@ case'delete-note':{
     el.disabled = false;
   }
   break;
-}case'quote-tab':quoteTab=v;selected.clear();selectedQuotes.clear();render();break;case'toggle-quote-inquiry':{const numId=Number(id);if(expandedQuoteInquiries.has(numId))expandedQuoteInquiries.delete(numId);else expandedQuoteInquiries.add(numId);const keepY=window.scrollY;render();window.scrollTo(0,keepY);break}case'contract-tab':contractTab=v;render();break;case'settings-tab':settingsTab=v;render();if(v==='integrations')refreshMessagingStatus(true);break;
+}case'quote-tab':quoteTab=v;selected.clear();selectedQuotes.clear();render();break;case'toggle-quote-inquiry':{const numId=Number(id);if(expandedQuoteInquiries.has(numId))expandedQuoteInquiries.delete(numId);else expandedQuoteInquiries.add(numId);const keepY=window.scrollY;render();window.scrollTo(0,keepY);break}case'contract-tab':contractTab=v;render();break;case'settings-tab':settingsTab=v;render();if(v==='integrations')refreshMessagingStatus(true);if(v==='sms-history')loadSmsHistoryData(true);break;
 case'clear-quote-phone':{
   (async()=>{
     try{
@@ -10256,6 +10476,128 @@ case'integration':{
     }
     break;
   }
+case'sms-history-refresh':{
+    await loadSmsHistoryData(true);
+    toast('문자 발송 히스토리를 새로고침했습니다.');
+    break;
+  }
+case'sms-history-filter-status':{
+    smsHistoryState.statusFilter = v || 'all';
+    render();
+    break;
+  }
+case'sms-history-filter-phone':{
+    const clickedPhone = String(el.dataset.phone || '').trim();
+    smsHistoryState.phoneFilter = (!clickedPhone || smsHistoryState.phoneFilter === clickedPhone) ? '' : clickedPhone;
+    render();
+    break;
+  }
+case'sms-history-view':{
+    const item = smsHistoryState.items.find((x) => x.outboxId === String(id));
+    if (!item) break;
+    const digits = String(item.receiverPhone || '').replace(/\D/g, '');
+    const smsHref = digits ? `sms:${digits}?body=${encodeURIComponent(item.message || '')}` : '#';
+    const bodyHtml = `<div class="dialog-body">
+      <div class="mini-stat"><span>발송 상태</span><b>${renderSmsStatusBadge(item.status)} (${esc(getMessagingProviderLabel(item.provider || 'phone_bridge'))})</b></div>
+      <div class="mini-stat"><span>수신자</span><b>${esc(item.recipientName || '미지정')} (${esc(item.receiverPhone)})</b></div>
+      <div class="mini-stat"><span>요청 / 완료 시각</span><b>${formatSmsTime(item.createdAt)} / ${formatSmsTime(item.sentAt)}</b></div>
+      ${item.errorMessage ? `<div class="notice-text" style="border-color:#fecaca;background:#fef2f2;color:#b91c1c;margin:10px 0">오류 사유: ${esc(item.errorMessage)}</div>` : ''}
+      <div style="margin-top:12px">
+        <label style="font-size:12px;font-weight:700;display:block;margin-bottom:6px">문자 본문</label>
+        <pre style="white-space:pre-wrap;word-break:break-word;background:#f8fafc;border:1px solid var(--border);border-radius:10px;padding:12px;font-size:13px;line-height:1.5;margin:0">${esc(item.message || '')}</pre>
+      </div>
+    </div>`;
+    const footerHtml = `${btn('재발송', 'sms-history-resend', 'send', 'soft', `data-id="${esc(item.outboxId)}"`)}${item.status !== 'sent' ? `<a class="btn" href="${smsHref}">직접 문자앱 열기</a>` + btn('발송완료 처리', 'sms-history-mark-sent', 'check', 'primary', `data-id="${esc(item.outboxId)}"`) : ''}${btn('닫기', 'close')}`;
+    openDialog(esc(item.title || '문자 발송 상세'), bodyHtml, footerHtml);
+    break;
+  }
+case'sms-history-resend':{
+    el.disabled = true;
+    try {
+      const res = await apiFetch('/api/sms-bridge/resend', {
+        method: 'POST',
+        body: { outboxId: String(id) }
+      });
+      const resData = await res.json().catch(() => ({}));
+      if (!res.ok || !resData.ok) throw new Error(resData.error || '재발송에 실패했습니다.');
+      toast(resData.message || '재발송을 요청했습니다.');
+      await loadSmsHistoryData(true);
+    } catch (err) {
+      toast(err?.message || '재발송 중 오류가 발생했습니다.');
+    } finally {
+      el.disabled = false;
+    }
+    break;
+  }
+case'sms-history-resend-all':{
+    const q = String(smsHistoryState.query || '').trim().toLowerCase();
+    const targets = smsHistoryState.items.filter((item) => {
+      if (item.status === 'sent') return false;
+      if (smsHistoryState.statusFilter === 'failed' && item.status !== 'failed') return false;
+      const itemDigits = String(item.receiverPhone || '').replace(/\D/g, '');
+      if (smsHistoryState.phoneFilter && itemDigits !== smsHistoryState.phoneFilter) return false;
+      if (q) {
+        const hay = `${item.recipientName} ${item.receiverPhone} ${item.title} ${item.message} ${item.errorMessage}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+    if (!targets.length) {
+      toast('재발송할 미발송/실패 건이 없습니다.');
+      break;
+    }
+    el.disabled = true;
+    try {
+      const res = await apiFetch('/api/sms-bridge/resend', {
+        method: 'POST',
+        body: { outboxIds: targets.map((t) => t.outboxId) }
+      });
+      const resData = await res.json().catch(() => ({}));
+      if (!res.ok || !resData.ok) throw new Error(resData.error || '일괄 재발송에 실패했습니다.');
+      toast(resData.message || `${targets.length}건 재발송을 요청했습니다.`);
+      await loadSmsHistoryData(true);
+    } catch (err) {
+      toast(err?.message || '일괄 재발송 중 오류가 발생했습니다.');
+    } finally {
+      el.disabled = false;
+    }
+    break;
+  }
+case'sms-history-mark-sent':{
+    el.disabled = true;
+    try {
+      const res = await apiFetch('/api/sms-bridge/mark-sent', {
+        method: 'POST',
+        body: { outboxId: String(id), status: 'sent' }
+      });
+      const resData = await res.json().catch(() => ({}));
+      if (!res.ok || !resData.ok) throw new Error(resData.error || '완료 처리에 실패했습니다.');
+      closeDialog();
+      toast('발송완료 상태로 처리했습니다.');
+      await loadSmsHistoryData(true);
+    } catch (err) {
+      toast(err?.message || '상태 변경 중 오류가 발생했습니다.');
+    } finally {
+      el.disabled = false;
+    }
+    break;
+  }
+case'sms-history-delete':{
+    if (!confirm('이 문자 발송 이력을 삭제하시겠습니까?')) break;
+    try {
+      const res = await apiFetch('/api/sms-bridge/delete', {
+        method: 'POST',
+        body: { outboxId: String(id) }
+      });
+      const resData = await res.json().catch(() => ({}));
+      if (!res.ok || !resData.ok) throw new Error(resData.error || '삭제에 실패했습니다.');
+      toast('문자 발송 이력을 삭제했습니다.');
+      await loadSmsHistoryData(true);
+    } catch (err) {
+      toast(err?.message || '삭제 중 오류가 발생했습니다.');
+    }
+    break;
+  }
 case'reset-data':formDialog('운영 데이터 초기화',`<div class="notice-text" style="margin-bottom:20px">고객·견적·계약·렌탈·파트너·광고링크 데이터를 모두 비우고 기본 설정(최고관리자·기본 상품·동의서 양식)만 남깁니다.</div>${field('확인 문구 · 초기화','confirm','','text',true)}`,'reset');break;
 case'open-archive-vault':{
   const filterType = el.dataset.type || 'all';
@@ -10343,6 +10685,13 @@ document.addEventListener('input',e=>{
   }
   if(e.target.dataset.money)formatMoneyInput(e.target);
   if(e.target.id==='customer-search'){query=e.target.value;$('#customer-rows').innerHTML=customerRows();$('#list-count').innerHTML=`검색 결과 <strong>${filteredCustomers().length}</strong>건`}
+  if(e.target.id==='sms-history-search'){
+    const pos = e.target.selectionStart ?? e.target.value.length;
+    smsHistoryState.query = e.target.value;
+    render();
+    const inp = $('#sms-history-search');
+    if (inp) { inp.focus(); inp.setSelectionRange(pos, pos); }
+  }
   if(e.target.id==='product-link-search'){
     productLinkQuery = e.target.value;
     const tb = $('#landing-links-tbody');

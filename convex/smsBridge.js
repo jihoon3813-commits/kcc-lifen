@@ -57,6 +57,7 @@ export const enqueueOutbox = mutation({
       title: args.title ? String(args.title).trim() : undefined,
       message: String(args.message || "").trim(),
       status: "pending",
+      provider: "phone_bridge",
       projectId: args.projectId,
       quoteId: args.quoteId,
       recipientName: args.recipientName,
@@ -243,5 +244,195 @@ export const getBridgeStatus = query({
         sentAt: r.sentAt || null,
       })),
     };
+  },
+});
+
+export const logDirectSms = mutation({
+  args: {
+    receiverPhone: v.string(),
+    title: v.optional(v.string()),
+    message: v.string(),
+    status: v.string(), // 'sent' | 'failed'
+    provider: v.optional(v.string()),
+    errorMessage: v.optional(v.string()),
+    projectId: v.optional(v.number()),
+    quoteId: v.optional(v.number()),
+    recipientName: v.optional(v.string()),
+    createdBy: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const now = Date.now();
+    const safeStatus = args.status === "sent" ? "sent" : "failed";
+    const id = await ctx.db.insert("smsOutbox", {
+      receiverPhone: String(args.receiverPhone || "").trim(),
+      title: args.title ? String(args.title).trim() : undefined,
+      message: String(args.message || "").trim(),
+      status: safeStatus,
+      provider: args.provider ? String(args.provider).trim() : "api",
+      errorMessage: args.errorMessage ? String(args.errorMessage).trim() : undefined,
+      projectId: args.projectId,
+      quoteId: args.quoteId,
+      recipientName: args.recipientName,
+      createdBy: args.createdBy,
+      attempts: 1,
+      createdAt: now,
+      updatedAt: now,
+      sentAt: safeStatus === "sent" ? now : undefined,
+    });
+    return { outboxId: String(id), status: safeStatus, createdAt: now };
+  },
+});
+
+export const listHistory = query({
+  args: {
+    limit: v.optional(v.number()),
+  },
+  handler: async (ctx, args) => {
+    const limit = Math.min(Math.max(Number(args.limit || 200), 1), 300);
+    const hbDoc = await ctx.db
+      .query("appSettings")
+      .withIndex("by_key", (q) => q.eq("key", HEARTBEAT_SETTING_KEY))
+      .first();
+
+    let heartbeat = null;
+    if (hbDoc?.value) {
+      try {
+        heartbeat = JSON.parse(hbDoc.value);
+      } catch {
+        heartbeat = null;
+      }
+    }
+
+    const rows = await ctx.db
+      .query("smsOutbox")
+      .withIndex("by_createdAt")
+      .order("desc")
+      .take(limit);
+
+    const counts = {
+      total: rows.length,
+      pending: 0,
+      processing: 0,
+      sent: 0,
+      failed: 0,
+    };
+
+    const items = rows.map((r) => {
+      const st = r.status || "pending";
+      if (st === "pending") counts.pending += 1;
+      else if (st === "processing") counts.processing += 1;
+      else if (st === "sent") counts.sent += 1;
+      else if (st === "failed") counts.failed += 1;
+      return {
+        outboxId: String(r._id),
+        receiverPhone: r.receiverPhone,
+        recipientName: r.recipientName || "",
+        title: r.title || "",
+        message: r.message || "",
+        status: st,
+        provider: r.provider || "phone_bridge",
+        projectId: r.projectId ?? null,
+        quoteId: r.quoteId ?? null,
+        createdBy: r.createdBy || "",
+        deviceName: r.deviceName || "",
+        errorMessage: r.errorMessage || "",
+        attempts: r.attempts || 0,
+        createdAt: r.createdAt,
+        updatedAt: r.updatedAt,
+        sentAt: r.sentAt || null,
+      };
+    });
+
+    return {
+      heartbeat,
+      counts,
+      items,
+    };
+  },
+});
+
+export const getOutboxItem = query({
+  args: {
+    outboxId: v.string(),
+  },
+  handler: async (ctx, args) => {
+    const normalizedId = ctx.db.normalizeId("smsOutbox", String(args.outboxId || "").trim());
+    if (!normalizedId) return null;
+    const doc = await ctx.db.get(normalizedId);
+    if (!doc) return null;
+    return {
+      outboxId: String(doc._id),
+      receiverPhone: doc.receiverPhone,
+      recipientName: doc.recipientName || "",
+      title: doc.title || "",
+      message: doc.message || "",
+      status: doc.status,
+      provider: doc.provider || "phone_bridge",
+      projectId: doc.projectId ?? null,
+      quoteId: doc.quoteId ?? null,
+      createdBy: doc.createdBy || "",
+      attempts: doc.attempts || 0,
+      createdAt: doc.createdAt,
+      updatedAt: doc.updatedAt,
+      sentAt: doc.sentAt || null,
+    };
+  },
+});
+
+export const markOutboxStatus = mutation({
+  args: {
+    outboxId: v.string(),
+    status: v.string(),
+    provider: v.optional(v.string()),
+    errorMessage: v.optional(v.string()),
+    incrementAttempts: v.optional(v.boolean()),
+  },
+  handler: async (ctx, args) => {
+    const normalizedId = ctx.db.normalizeId("smsOutbox", String(args.outboxId || "").trim());
+    if (!normalizedId) {
+      return { ok: false, error: "유효하지 않은 outboxId입니다." };
+    }
+    const doc = await ctx.db.get(normalizedId);
+    if (!doc) {
+      return { ok: false, error: "발송 이력을 찾을 수 없습니다." };
+    }
+    const now = Date.now();
+    const safeStatus = ["pending", "processing", "sent", "failed"].includes(args.status)
+      ? args.status
+      : "pending";
+    const patch = {
+      status: safeStatus,
+      updatedAt: now,
+    };
+    if (args.provider) patch.provider = args.provider;
+    if (args.incrementAttempts) patch.attempts = (doc.attempts || 0) + 1;
+    if (safeStatus === "sent") {
+      patch.sentAt = now;
+      patch.errorMessage = undefined;
+    } else if (safeStatus === "pending") {
+      patch.errorMessage = undefined;
+    } else if (args.errorMessage !== undefined) {
+      patch.errorMessage = String(args.errorMessage || "").trim() || undefined;
+    }
+    await ctx.db.patch(normalizedId, patch);
+    return { ok: true, outboxId: String(normalizedId), status: safeStatus };
+  },
+});
+
+export const deleteOutboxItem = mutation({
+  args: {
+    outboxId: v.string(),
+  },
+  handler: async (ctx, args) => {
+    const normalizedId = ctx.db.normalizeId("smsOutbox", String(args.outboxId || "").trim());
+    if (!normalizedId) {
+      return { ok: false, error: "유효하지 않은 outboxId입니다." };
+    }
+    const doc = await ctx.db.get(normalizedId);
+    if (!doc) {
+      return { ok: false, error: "발송 이력을 찾을 수 없습니다." };
+    }
+    await ctx.db.delete(normalizedId);
+    return { ok: true, deleted: true };
   },
 });

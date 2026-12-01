@@ -886,14 +886,48 @@ export async function dispatchMessage(cfg, payload, context = {}) {
       if (cfg.kakaoProvider === 'aligo') return await sendViaAligo(cfg, payload);
       return await sendViaWebhook(cfg, payload);
     }
-    if (cfg.smsProvider === 'aligo') {
-      return await sendViaAligo(cfg, payload);
-    }
     if (cfg.smsProvider === 'phone_bridge') {
       return await sendViaPhoneBridge(cfg, payload, context);
     }
-    return await sendViaWebhook(cfg, payload);
+    const res =
+      cfg.smsProvider === 'aligo'
+        ? await sendViaAligo(cfg, payload)
+        : await sendViaWebhook(cfg, payload);
+
+    if (!payload._skipHistoryLog && context?.convexClient && context?.api?.smsBridge?.logDirectSms) {
+      try {
+        await context.convexClient.mutation(context.api.smsBridge.logDirectSms, {
+          receiverPhone: cleanDigits(payload.to),
+          title: `[KCC홈씨씨] ${payload.quoteType || '모바일 견적서'} 안내`,
+          message: String(payload.message || '').trim(),
+          status: res?.ok ? 'sent' : 'failed',
+          provider: res?.provider || cfg.smsProvider || 'api',
+          errorMessage: res?.ok ? undefined : String(res?.error || '발송 실패'),
+          projectId: payload.projectId ? Number(payload.projectId) : undefined,
+          quoteId: payload.quoteId ? Number(payload.quoteId) : undefined,
+          recipientName: payload.recipientName ? String(payload.recipientName) : undefined,
+          createdBy: payload.sentBy ? String(payload.sentBy) : undefined,
+        });
+      } catch {}
+    }
+    return res;
   } catch (err) {
+    if (!payload._skipHistoryLog && channel === 'sms' && cfg.smsProvider !== 'phone_bridge' && context?.convexClient && context?.api?.smsBridge?.logDirectSms) {
+      try {
+        await context.convexClient.mutation(context.api.smsBridge.logDirectSms, {
+          receiverPhone: cleanDigits(payload.to),
+          title: `[KCC홈씨씨] ${payload.quoteType || '모바일 견적서'} 안내`,
+          message: String(payload.message || '').trim(),
+          status: 'failed',
+          provider: cfg.smsProvider || 'api',
+          errorMessage: err?.message || '외부 발송 서버 연결 중 오류가 발생했습니다.',
+          projectId: payload.projectId ? Number(payload.projectId) : undefined,
+          quoteId: payload.quoteId ? Number(payload.quoteId) : undefined,
+          recipientName: payload.recipientName ? String(payload.recipientName) : undefined,
+          createdBy: payload.sentBy ? String(payload.sentBy) : undefined,
+        });
+      } catch {}
+    }
     return {
       ok: false,
       status: 502,
