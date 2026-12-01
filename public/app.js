@@ -6874,7 +6874,7 @@ function loadDaumPostcodeScript() {
       return;
     }
     const s = document.createElement('script');
-    s.src = 'https://t1.daumcdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js';
+    s.src = 'https://t1.kakaocdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js';
     s.async = true;
     s.onload = () => resolve();
     s.onerror = () => reject(new Error('주소 검색 스크립트 로드에 실패했습니다.'));
