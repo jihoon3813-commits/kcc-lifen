@@ -9691,8 +9691,7 @@ case'save-customer':{
       await syncFromServer();
       audit(id, changes.join(' / '));
       render();
-      detailId = null;
-      openCustomer(id, detailTab);
+      closeDialog();
       toast('고객 정보와 변경 이력을 저장했습니다.');
     } catch (err) {
       toast(err?.message || '고객 정보 저장 중 오류가 발생했습니다.');
