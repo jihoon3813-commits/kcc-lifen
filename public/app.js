@@ -3684,25 +3684,78 @@ function doesCustomerBelongToProduct(c, p, links = []) {
   return pageHead('상품관리', isPartner ? `${esc(activeU.org)} 전용 상품 링크를 확인하고 고객 유치에 활용하세요.` : '기본 랜딩페이지를 복제해 광고채널별 추적 링크를 만들고 유입 성과를 확인하세요.', headActions, 'PRODUCT & LANDING') +
     partnerLinkBanner +
     `<div class="banner">${icon('link')}<div><b>${role === '본사 관리자' ? '기본 랜딩페이지를 광고 매체별로 복제해 유입 채널을 정확히 구분합니다.' : (esc(activeU.org || '파트너') + ' 전용 광고 링크를 복제·생성해 고객 유입을 추적하세요.')}</b><br>복제된 링크로 고객이 방문·신청하면 <b>고객관리</b>와 <b>통계관리</b>에 네이버 검색광고, 당근마켓, 인스타그램 등 정확한 유입 채널과 캠페인명이 자동 기록됩니다.</div></div>` +
-    `<div class="three-col">${db.products.map((p, i) => {
-      const isGreen = p.code === 'PROD_GREEN' || p.code === 'PROD_GREEN_BBA' || p.category === '그린리모델링' || (p.url || '').includes('/green');
-      const isLocalLanding = p.url && (p.url.startsWith('/') || p.url.includes('/landing') || p.url.includes('/green'));
-      const baseLanding = p.url ? (p.url.startsWith('/') ? window.location.origin + p.url : p.url) : (window.location.origin + '/landing/');
-      const dedicatedPartnerUrl = isPartner ? (baseLanding + (baseLanding.includes('?') ? '&' : '?') + 'partner=' + encodeURIComponent(activeU.org) + '&prod=' + encodeURIComponent(p.category)) : '';
-      const displayUrl = isPartner ? dedicatedPartnerUrl : (p.url ? (p.url.startsWith('/') ? window.location.origin + p.url : p.url.replace('https://', '')) : '랜딩 URL 등록 대기');
-      const prodLinksCnt = links.filter(ll => ll.productId ? Number(ll.productId) === Number(p.id) : ll.productCategory === p.category).length;
-      const prodCustomers = visibleCustomers().filter(c => doesCustomerBelongToProduct(c, p, links));
-      const prodContractsCnt = db.contracts.filter(k => prodCustomers.some(c => c.id === k.cid)).length;
-      const visualLabel = isGreen ? 'HOMECC GREEN' : `HOMECC ${p.category === '창호' ? 'WINDOW' : p.category === '주방' ? 'KITCHEN' : 'BATHROOM'}`;
-      const typeBadge = isGreen
-        ? `<span class="badge green" style="background:#1d4b39;color:#fff">그린리모델링 · ${esc(p.url || '/green')}</span>`
-        : (p.category === '창호' ? `<span class="badge blue">창호 렌탈 · /landing</span>` : '');
-      const cardStyle = isGreen ? ' style="border-color:#9fcbb3"' : '';
-      const visualStyle = isGreen
-        ? `background:${p.color};color:#1d4b39`
-        : `background:${p.color}`;
-      return `<article class="product-card"${cardStyle}><div class="product-visual" style="${visualStyle}"><span class="visual-label">${visualLabel}</span>${icon(isGreen ? 'leaf' : p.icon, 'large-icon')}</div><div class="product-info"><div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">${badge(p.active ? '운영중' : '준비중', p.active ? 'green' : 'gray')}${typeBadge}${badge(isPartner ? '전용 링크 활성' : `복제 광고링크 ${prodLinksCnt}개`, isPartner ? 'blue' : (prodLinksCnt > 0 ? 'purple' : 'gray'))}</div><h3>${esc(p.name)}</h3><p>${esc(p.desc)}</p><div class="product-url"><span>${esc(displayUrl)}</span><button data-action="${isPartner ? 'copy-text' : 'copy-product'}" data-text="${esc(dedicatedPartnerUrl)}" data-id="${i}" aria-label="${esc(p.name)} 링크 복사" title="링크 복사">${icon('copy')}</button></div><div class="product-stats"><div><small>방문 수</small><b>${num(p.views)}</b></div><div><small>접수 고객</small><b>${prodCustomers.length}</b></div><div><small>계약</small><b>${prodContractsCnt}</b></div></div><div class="actions">${btn('광고링크 복제', 'open-clone-link', 'copy', 'primary sm', `data-id="${i}"`)}${isLocalLanding ? `<button type="button" class="btn sm soft" data-action="preview-landing" data-id="${i}" title="${esc(p.name)} 미리보기">${icon('eye')}미리보기</button>` : ''}${role === '본사 관리자' ? btn('수정', 'edit-product', 'edit', 'sm', `data-id="${i}"`) : ''}${p.url ? `<a class="btn sm" href="${esc(isPartner ? dedicatedPartnerUrl : p.url)}" target="_blank" rel="noopener noreferrer" aria-label="${esc(p.name)} 랜딩 새창 열기">${icon('external')}새창</a>` : ''}</div></div></article>`;
-    }).join('')}</div>` +
+    `<section class="panel" style="margin-bottom:20px">
+      <div class="panel-head" style="flex-wrap:wrap;gap:10px;padding:14px 18px">
+        <div>
+          <h3>기본 상품 랜딩페이지 (${db.products.length}개)</h3>
+          <p>상품별 기본 랜딩 주소와 유입·접수 현황을 한눈에 확인하고 광고링크를 복제합니다.</p>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table class="mobile-card-table">
+          <thead>
+            <tr>
+              <th style="width:28%">상품 · 랜딩명</th>
+              <th style="width:30%">기본 랜딩 URL</th>
+              <th style="width:18%">방문 / 접수 / 계약</th>
+              <th style="width:24%">관리</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${db.products.map((p, i) => {
+              const isGreen = p.code === 'PROD_GREEN' || p.code === 'PROD_GREEN_BBA' || p.category === '그린리모델링' || (p.url || '').includes('/green');
+              const isLocalLanding = p.url && (p.url.startsWith('/') || p.url.includes('/landing') || p.url.includes('/green'));
+              const baseLanding = p.url ? (p.url.startsWith('/') ? window.location.origin + p.url : p.url) : (window.location.origin + '/landing/');
+              const dedicatedPartnerUrl = isPartner ? (baseLanding + (baseLanding.includes('?') ? '&' : '?') + 'partner=' + encodeURIComponent(activeU.org) + '&prod=' + encodeURIComponent(p.category)) : '';
+              const displayUrl = isPartner ? dedicatedPartnerUrl : (p.url ? (p.url.startsWith('/') ? window.location.origin + p.url : p.url.replace('https://', '')) : '랜딩 URL 등록 대기');
+              const prodLinksCnt = links.filter(ll => ll.productId ? Number(ll.productId) === Number(p.id) : ll.productCategory === p.category).length;
+              const prodCustomers = visibleCustomers().filter(c => doesCustomerBelongToProduct(c, p, links));
+              const prodContractsCnt = db.contracts.filter(k => prodCustomers.some(c => c.id === k.cid)).length;
+              const typeBadge = isGreen
+                ? `<span class="badge green" style="background:#1d4b39;color:#fff">그린리모델링 · ${esc(p.url || '/green')}</span>`
+                : (p.category === '창호' ? `<span class="badge blue">창호 렌탈 · /landing</span>` : '');
+              return `<tr>
+                <td data-label="상품 · 랜딩명">
+                  <div style="display:flex;align-items:center;gap:10px">
+                    <div style="width:34px;height:34px;border-radius:8px;display:flex;align-items:center;justify-content:center;flex-shrink:0;background:${esc(p.color || '#eef4ff')};color:${isGreen ? '#1d4b39' : '#1e3a8a'}">${icon(isGreen ? 'leaf' : p.icon, 'sm')}</div>
+                    <div style="min-width:0">
+                      <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap">
+                        <strong style="font-size:13.5px">${esc(p.name)}</strong>
+                        ${badge(p.active ? '운영중' : '준비중', p.active ? 'green' : 'gray')}
+                        ${typeBadge}
+                        ${badge(isPartner ? '전용 링크' : `복제 ${prodLinksCnt}개`, isPartner ? 'blue' : (prodLinksCnt > 0 ? 'purple' : 'gray'))}
+                      </div>
+                      <small style="color:var(--muted);display:block;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(p.desc)}</small>
+                    </div>
+                  </div>
+                </td>
+                <td data-label="기본 랜딩 URL">
+                  <div class="product-url" style="margin:0;padding:5px 8px">
+                    <span style="font-size:12px">${esc(displayUrl)}</span>
+                    <button type="button" data-action="${isPartner ? 'copy-text' : 'copy-product'}" data-text="${esc(dedicatedPartnerUrl)}" data-id="${i}" aria-label="${esc(p.name)} 링크 복사" title="링크 복사">${icon('copy')}</button>
+                  </div>
+                </td>
+                <td data-label="방문 / 접수 / 계약">
+                  <div style="display:flex;align-items:center;gap:12px;font-size:12.5px">
+                    <span>방문 <b>${num(p.views)}</b></span>
+                    <span>접수 <b>${prodCustomers.length}</b></span>
+                    <span>계약 <b>${prodContractsCnt}</b></span>
+                  </div>
+                </td>
+                <td data-label="관리">
+                  <div class="actions" style="gap:6px;flex-wrap:wrap">
+                    ${btn('광고링크 복제', 'open-clone-link', 'copy', 'primary sm', `data-id="${i}"`)}
+                    ${isLocalLanding ? `<button type="button" class="btn sm soft" data-action="preview-landing" data-id="${i}" title="${esc(p.name)} 미리보기">${icon('eye')}미리보기</button>` : ''}
+                    ${role === '본사 관리자' ? btn('수정', 'edit-product', 'edit', 'sm', `data-id="${i}"`) : ''}
+                    ${p.url ? `<a class="btn sm" href="${esc(isPartner ? dedicatedPartnerUrl : p.url)}" target="_blank" rel="noopener noreferrer" aria-label="${esc(p.name)} 랜딩 새창 열기">${icon('external')}새창</a>` : ''}
+                  </div>
+                </td>
+              </tr>`;
+            }).join('')}
+          </tbody>
+        </table>
+      </div>
+    </section>` +
     `<section class="panel" style="margin-top:24px">
       <div class="panel-head" style="flex-wrap:wrap;gap:12px">
         <div>
