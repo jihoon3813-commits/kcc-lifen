@@ -3304,7 +3304,7 @@ function getEffectiveEcontractTemplates() {
   ];
 }
 
-async function openIssueEcontractDialog() {
+async function openIssueEcontractDialog(preselectProjectId = 0) {
   if (!econtractTemplates || !econtractTemplates.length) {
     await loadEcontractsData(false);
   }
@@ -3567,6 +3567,11 @@ async function openIssueEcontractDialog() {
   quoteSel?.addEventListener('change', () => {
     applyAmountsForSelection();
   });
+
+  if (preselectProjectId && projSel) {
+    projSel.value = String(preselectProjectId);
+    projSel.dispatchEvent(new Event('change'));
+  }
   totInp?.addEventListener('input', () => {
     const t = parseNumVal(totInp.value);
     const d = Math.round(t * 0.5);
@@ -4398,6 +4403,7 @@ function contractsPage(){
                 </div>`;
 
                 const actionsHtml = `<div class="actions">
+                  ${btn('전자계약 발행', 'issue-econtract-for-customer', 'edit', 'sm primary', `data-id="${cid}"`)}
                   ${btn('계약 상세', 'contract', 'contract', 'sm soft', `data-id="${k.id}"`)}
                   ${btn('결제·금액 수정', 'edit-contract-payment', 'edit', 'sm', `data-id="${k.id}"`)}
                   ${(isRental && rAppId) ? btn('렌탈 심사', 'application', 'file', 'sm purple-btn', `data-id="${rAppId}"`) : ''}
@@ -12279,6 +12285,7 @@ case'delete-selected-econtracts':{
   break;
 }
 case'issue-econtract':{openIssueEcontractDialog();break;}
+case'issue-econtract-for-customer':{openIssueEcontractDialog(Number(id));break;}
 case'view-econtract':{openViewEcontractDialog(id);break;}
 case'new-econtract-template':{openEcontractTemplateDialog('');break;}
 case'edit-econtract-template':{openEcontractTemplateDialog(id);break;}
