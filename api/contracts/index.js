@@ -157,7 +157,9 @@ function mapContract(c, projectMap, rentalByAppNo, rentalByProject, ledger) {
   );
 
   const typeLabel =
-    effectiveMeta.payCategory === "rental"
+    effectiveMeta.payCategory === "green"
+      ? "그린리모델링"
+      : effectiveMeta.payCategory === "rental"
       ? "렌탈"
       : effectiveMeta.payCategory === "card"
       ? "카드"
@@ -181,6 +183,10 @@ function mapContract(c, projectMap, rentalByAppNo, rentalByProject, ledger) {
     customerName: c.customerName || p?.customerName || "",
     customer_name: c.customerName || p?.customerName || "",
     customer_phone: c.customerPhone || p?.customerPhone || "",
+    customer_address: p?.customerAddress || "",
+    customerAddress: p?.customerAddress || "",
+    greenBankName: effectiveMeta.greenBankName || "",
+    greenDocs: Array.isArray(effectiveMeta.greenDocs) ? effectiveMeta.greenDocs : [],
     partner: p?.partnerName || "직영",
     product: p?.product || "창호",
     type: typeLabel,
@@ -259,6 +265,10 @@ export default async function handler(req, res) {
             customerName: p.customerName || "",
             customer_name: p.customerName || "",
             customer_phone: p.customerPhone || "",
+            customer_address: p.customerAddress || "",
+            customerAddress: p.customerAddress || "",
+            greenBankName: "",
+            greenDocs: [],
             partner: p.partnerName || "직영",
             product: p.product || "창호",
             type: "현금",

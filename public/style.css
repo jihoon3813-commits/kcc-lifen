@@ -4515,7 +4515,7 @@ tr.quote-inquiry-detail-row > td {
 /* 계약 등록 결제방식(현금/카드/렌탈) 및 계약관리 수납·결제링크 UI */
 .pay-cat-tabs {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
 }
 .pay-cat-btn {

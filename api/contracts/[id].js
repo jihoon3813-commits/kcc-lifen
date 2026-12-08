@@ -184,6 +184,26 @@ export default async function handler(req, res) {
         .catch(() => null);
     }
 
+    if (!target && contractId.startsWith("AUTO-")) {
+      const autoProjectId = Number(contractId.replace(/^AUTO-/, ""));
+      const autoProj = projects.find((p) => Number(p.projectId) === autoProjectId);
+      if (autoProj) {
+        const autoAmt = Number(autoProj.quoteAmount || 0);
+        target = {
+          contractNo: contractId,
+          projectId: autoProjectId,
+          customerName: autoProj.customerName || "",
+          customerPhone: autoProj.customerPhone || "",
+          status: "미수납",
+          totalAmount: autoAmt,
+          depositAmount: 0,
+          balanceAmount: autoAmt,
+          contractDate: (autoProj.updatedAt || autoProj.createdAt || "").slice(0, 10),
+          signedAt: "",
+        };
+      }
+    }
+
     if (!target) {
       return res.status(404).json({ error: "계약을 찾을 수 없습니다." });
     }
@@ -248,6 +268,7 @@ export default async function handler(req, res) {
       const totals = await syncContractTotalsToConvex(target.contractNo, meta);
 
       const isCardSch = sch.method === "card";
+      const isBankSch = sch.method === "bank";
       return res.status(200).json({
         ok: true,
         contractNo: target.contractNo,
@@ -255,8 +276,8 @@ export default async function handler(req, res) {
         meta,
         totals,
         message: nextPaid
-          ? `${sch.label} ${isCardSch ? "결제완료" : "입금완료"}(${nextDate})가 반영되었습니다.`
-          : `${sch.label} ${isCardSch ? "결제확인" : "입금확인"} 체크가 해제되었습니다.`,
+          ? `${sch.label} ${isCardSch ? "결제완료" : isBankSch ? "은행 정산완료" : "입금완료"}(${nextDate})가 반영되었습니다.`
+          : `${sch.label} ${isCardSch ? "결제확인" : isBankSch ? "은행 정산확인" : "입금확인"} 체크가 해제되었습니다.`,
       });
     }
 
@@ -399,6 +420,9 @@ export default async function handler(req, res) {
 
         const nextMeta = buildContractPaymentMeta({
           ...body,
+          greenDocs: body.greenDocs !== undefined ? body.greenDocs : prevMeta.greenDocs,
+          greenBankName:
+            body.greenBankName !== undefined ? body.greenBankName : prevMeta.greenBankName,
           contractNo: target.contractNo,
           projectId: target.projectId,
           quoteTotal,
@@ -515,7 +539,9 @@ export default async function handler(req, res) {
 
         let nextStatus = String(body.status || "").trim();
         if (!nextStatus) {
-          if (nextMeta.payCategory === "rental") {
+          if (nextMeta.payCategory === "green") {
+            nextStatus = confirmedPaid >= effectiveTotal && effectiveTotal > 0 ? "정산완료" : "은행정산대기";
+          } else if (nextMeta.payCategory === "rental") {
             nextStatus = confirmedPaid > 0 ? "초기납입완료" : "약정대기";
           } else if (confirmedPaid >= effectiveTotal && effectiveTotal > 0) {
             nextStatus = "수납완료";

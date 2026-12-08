@@ -2006,7 +2006,7 @@ const stageColor = s => {
   if (customStage) return customStage.color === 'blue' ? '' : (customStage.color || '');
   const custom = getContractStatuses().find(st => st.name === s);
   if (custom) return custom.color === 'blue' ? '' : (custom.color || '');
-  return ({'신규접수':'','상담중':'purple','가견적요청':'orange','가견적 생성함':'','견적링크 등록':'green','견적안내':'','실측예정':'green','최종견적':'purple','최종견적 생성함':'purple','계약진행':'green','계약완료':'green','시공완료':'gray','보류':'gray','접수완료':'','서류검토':'orange','서류보완':'red','보완요청':'red','심사중':'purple','승인':'green','약정완료':'green','반려':'gray','부결':'red','약정대기':'orange','선금완료':'','수납완료':'green','초기납입완료':'green','결제완료':'green','결제대기':'orange','취소됨':'gray'}[s]||'');
+  return ({'신규접수':'','상담중':'purple','가견적요청':'orange','가견적 생성함':'','견적링크 등록':'green','견적안내':'','실측예정':'green','최종견적':'purple','최종견적 생성함':'purple','계약진행':'green','계약완료':'green','시공완료':'gray','보류':'gray','접수완료':'','서류검토':'orange','서류보완':'red','보완요청':'red','심사중':'purple','승인':'green','약정완료':'green','반려':'gray','부결':'red','약정대기':'orange','은행정산대기':'orange','정산완료':'green','선금완료':'','수납완료':'green','초기납입완료':'green','결제완료':'green','결제대기':'orange','취소됨':'gray'}[s]||'');
 };
 const badge=(text,color=stageColor(text))=>`<span class="badge ${color}">${esc(text)}</span>`;
 const btn=(label,action,ic='',kind='',data='')=>`<button class="btn ${kind}" data-action="${action}" ${data}>${ic?icon(ic):''}${label}</button>`;
@@ -3031,8 +3031,15 @@ function renderScheduleActionChips(k, schedules) {
   if (!schedules || !schedules.length) return '';
   return `<div class="sch-chip-list">${schedules.map(s => {
     const isCard = s.method === 'card';
+    const isBank = s.method === 'bank';
     const ord = isCard ? findScheduleCardOrder(k, s) : null;
     const isPaid = Boolean(s.paid || ord?.status === 'paid');
+    if (isBank) {
+      if (isPaid) {
+        return `<button type="button" class="sch-chip is-paid" data-action="open-cash-check" data-id="${esc(k.id)}" data-schedule="${esc(s.id)}" title="클릭하여 은행 정산일 확인·수정">✓ ${esc(s.label)} 정산완료 (${esc(s.paidDate || '확인됨')})</button>`;
+      }
+      return `<button type="button" class="sch-chip is-unpaid" data-action="open-cash-check" data-id="${esc(k.id)}" data-schedule="${esc(s.id)}" title="클릭하여 은행 정산 입금완료 체크">□ ${esc(s.label)} ${won(s.amount)} · 은행정산 체크</button>`;
+    }
     if (isCard) {
       const quotaTag = Number(s.installmentMonths || ord?.installmentMonths || 0) >= 2
         ? `(${s.installmentMonths || ord.installmentMonths}개월)`
@@ -4198,7 +4205,7 @@ function contractsPage(){
   const items = db.contracts.filter(k => cs.some(c => c.id === k.cid));
   for (const c of cs) {
     if (c.status === '계약진행' && !items.some(k => Number(k.cid) === Number(c.id))) {
-      const amt = Number(c.quote || 0);
+      const amt = Number(c.finalQuote?.totalPrice || c.roughQuote?.totalPrice || c.quote || 0);
       items.push({
         id: `AUTO-${c.id}`,
         contract_no: `AUTO-${c.id}`,
@@ -4327,10 +4334,11 @@ function contractsPage(){
                 </tr>`;
               }).join('')
             : shownContracts.map(k => {
-                const c = findC(k.cid) || { id: k.cid, name: k.customerName || '고객', product: k.product || '창호' };
+                const c = findC(k.cid) || { id: k.cid, name: k.customerName || '고객', product: k.product || '창호', phone: k.customer_phone || '', address: k.customer_address || k.customerAddress || '' };
                 const cid = Number(c.id || k.cid);
-                const isRental = k.payCategory === 'rental' || k.type === '렌탈';
-                const isCard = !isRental && (k.payCategory === 'card' || k.type === '카드');
+                const isGreen = k.payCategory === 'green' || k.type === '그린리모델링';
+                const isRental = !isGreen && (k.payCategory === 'rental' || k.type === '렌탈');
+                const isCard = !isGreen && !isRental && (k.payCategory === 'card' || k.type === '카드');
                 const rApp = (k.rentalAppId ? db.applications.find(a => a.id === k.rentalAppId) : null) ||
                              db.applications.find(a => a.id === k.id || Number(a.cid) === Number(k.cid));
                 const months = k.rentalPeriodMonths || rApp?.months || 60;
@@ -4341,6 +4349,8 @@ function contractsPage(){
                 const schedules = getContractSchedules(k, isRental, upfront);
 
                 const strip = activityStripInfo(getActivityState(k), '최근 24시간 이내 신규 계약');
+                const custPhone = c.phone || k.customer_phone || '';
+                const custAddr = c.address || k.customer_address || k.customerAddress || '';
                 const custCellHtml = `
                   <div class="contract-cust-cell">
                     <div class="contract-cust-top">
@@ -4352,9 +4362,17 @@ function contractsPage(){
                       <span class="contract-id-code">${esc(k.id)}</span>
                       <span class="contract-date-text">${k.createdAtText ? esc(k.createdAtText) : esc(k.date || '-')}</span>
                     </div>
+                    ${(custPhone || custAddr) ? `<div style="font-size:11.5px;color:#475569;margin-top:3px;line-height:1.45">${custPhone ? `<span>📞 ${esc(custPhone)}</span>` : ''}${custAddr ? `<span style="display:block;color:#64748b;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:250px" title="${esc(custAddr)}">📍 ${esc(custAddr)}</span>` : ''}</div>` : ''}
                   </div>`;
 
-                const payTypeHtml = isRental
+                const greenDocsList = Array.isArray(k.greenDocs) ? k.greenDocs : [];
+                const payTypeHtml = isGreen
+                  ? `<div class="pay-type-cell">
+                      <span class="badge green">그린리모델링</span>
+                      <small class="pay-type-sub">${esc(k.payMethod || (k.greenBankName ? '은행 정산 · ' + k.greenBankName : '은행 정산(고객 수납 없음)'))}</small>
+                      ${greenDocsList.length ? `<div style="margin-top:4px;display:flex;flex-wrap:wrap;gap:4px">${greenDocsList.map(d => `<a href="${esc(d.url || ('/api/contracts/upload-doc?storageId=' + encodeURIComponent(d.storageId || '') + '&redirect=1'))}" target="_blank" rel="noopener" style="font-size:10.5px;background:#ecfdf5;color:#047857;border:1px solid #a7f3d0;border-radius:4px;padding:1px 6px;text-decoration:none;font-weight:700" title="${esc(d.fileName)}">📄 ${esc(d.fileName.length > 14 ? d.fileName.slice(0, 12) + '…' : d.fileName)}</a>`).join('')}</div>` : '<small style="color:#d97706;font-size:10.5px;display:block;margin-top:2px">첨부 PDF 없음</small>'}
+                    </div>`
+                  : isRental
                   ? `<div class="pay-type-cell">
                       <span class="badge purple">렌탈</span>
                       <small class="pay-type-sub">${esc(k.payMethod || (months + '개월 분납'))}</small>
@@ -4369,7 +4387,12 @@ function contractsPage(){
                       <small class="pay-type-sub">${esc(k.payMethod || '일시납')}</small>
                     </div>`;
 
-                const priceHtml = isRental
+                const priceHtml = isGreen
+                  ? `<div class="contract-price-cell">
+                      <b class="cash-price-val">${won(k.amount)}</b>
+                      <div class="contract-price-sub" style="color:#047857">은행 정산 예정 (고객 수납 없음)</div>
+                    </div>`
+                  : isRental
                   ? `<div class="contract-price-cell">
                       <div class="rental-price-main">
                         <span class="rental-tag">월 납부</span>
@@ -9320,9 +9343,11 @@ function syncContractFormUI(recalcAmounts = false, sourceField = '') {
   const secCash = $('#pay-sec-cash', form);
   const secCard = $('#pay-sec-card', form);
   const secRental = $('#pay-sec-rental', form);
+  const secGreen = $('#pay-sec-green', form);
   if (secCash) secCash.hidden = cat !== 'cash';
   if (secCard) secCard.hidden = cat !== 'card';
   if (secRental) secRental.hidden = cat !== 'rental';
+  if (secGreen) secGreen.hidden = cat !== 'green';
 
   const quoteTotal = Math.max(0, parseNum($('#contract-quote-total', form)?.value || 0));
   const halfAmt = Math.round(quoteTotal / 2);
@@ -9435,12 +9460,26 @@ function syncContractFormUI(recalcAmounts = false, sourceField = '') {
   const rentalCashDateWrap = $('#rental-cash-date-wrap', form);
   if (rentalCashDateWrap && rentalCashPaidChk) rentalCashDateWrap.hidden = !rentalCashPaidChk.checked;
 
+  // 그린리모델링 섹션 동기화
+  if (recalcAmounts && sourceField !== 'green-bank') {
+    const gbEl = $('#green-bank-amount', form);
+    if (gbEl) gbEl.value = num(quoteTotal);
+  }
+  const greenPaidChk = $('#green-paid-now', form);
+  const greenDateWrap = $('#green-paid-date-wrap', form);
+  if (greenDateWrap && greenPaidChk) greenDateWrap.hidden = !greenPaidChk.checked;
+
   // 상태 셀렉트 기본 추천값 동기화
   if (sourceField === 'pay-cat') {
     const stSel = $('#contract-form-status', form);
     if (stSel) {
       const names = getContractStatusNames();
-      if (cat === 'rental' && names.includes('약정대기')) stSel.value = '약정대기';
+      if (cat === 'green') {
+        if (![...stSel.options].some(o => o.value === '은행정산대기')) {
+          stSel.insertAdjacentHTML('beforeend', '<option value="은행정산대기">은행정산대기</option>');
+        }
+        stSel.value = '은행정산대기';
+      } else if (cat === 'rental' && names.includes('약정대기')) stSel.value = '약정대기';
       else if (cat !== 'rental' && names.includes('미수납')) stSel.value = '미수납';
       else if (cat !== 'rental' && names.includes('계약체결')) stSel.value = '계약체결';
     }
@@ -9702,16 +9741,109 @@ function openNewContractDialog(id = null, opts = {}) {
   syncContractFormUI(false);
 }
 
+let activeGreenDocs = [];
+
+function formatDocBytes(bytes) {
+  const n = Number(bytes || 0);
+  if (!n) return '';
+  if (n >= 1024 * 1024) return (n / (1024 * 1024)).toFixed(2) + ' MB';
+  return Math.max(1, Math.round(n / 1024)) + ' KB';
+}
+
+function renderGreenDocsListHtml(docs = activeGreenDocs) {
+  if (!Array.isArray(docs) || !docs.length) {
+    return '<div style="font-size:12px;color:#64748b;padding:10px;text-align:center;border:1px dashed #cbd5e1;border-radius:8px;background:#ffffff">아직 첨부된 스캔 PDF 서류가 없습니다. 위 버튼에서 여러 개의 PDF 파일을 선택해 주세요.</div>';
+  }
+  return docs.map(d => {
+    const viewUrl = d.url || ('/api/contracts/upload-doc?storageId=' + encodeURIComponent(d.storageId || '') + '&redirect=1');
+    const sizeText = formatDocBytes(d.size);
+    const dateText = d.uploadedAt ? String(d.uploadedAt).slice(0, 10) : '';
+    return `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;background:#ffffff;border:1px solid #d1fae5;border-radius:8px;margin-bottom:6px">
+      <div style="display:flex;align-items:center;gap:8px;min-width:0;flex:1">
+        <span style="font-size:16px">📄</span>
+        <div style="min-width:0;flex:1">
+          <div style="font-size:12.5px;font-weight:700;color:#0f172a;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(d.fileName)}">${esc(d.fileName)}</div>
+          <div style="font-size:11px;color:#64748b">${[sizeText, dateText].filter(Boolean).join(' · ')}</div>
+        </div>
+      </div>
+      <div style="display:flex;align-items:center;gap:6px;flex-shrink:0">
+        <a href="${esc(viewUrl)}" target="_blank" rel="noopener" class="btn sm soft" style="padding:4px 8px;font-size:11px;text-decoration:none">열기/다운로드</a>
+        <button type="button" class="btn sm" data-action="remove-green-doc" data-doc-id="${esc(d.id)}" style="padding:4px 8px;font-size:11px;color:#dc2626;border-color:#fecaca;background:#fff5f5">삭제</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+window.handleGreenDocFilesChange = async function(inputEl) {
+  const files = Array.from(inputEl?.files || []);
+  if (!files.length) return;
+  const listEl = $('#green-docs-list');
+  const statusEl = $('#green-upload-status');
+  const pdfFiles = files.filter(f => f.type === 'application/pdf' || /\.pdf$/i.test(f.name || ''));
+  if (pdfFiles.length < files.length) {
+    toast('PDF(.pdf) 파일만 첨부할 수 있어 일부 파일이 제외되었습니다.');
+  }
+  if (!pdfFiles.length) {
+    inputEl.value = '';
+    return;
+  }
+  let uploadedCount = 0;
+  try {
+    for (let i = 0; i < pdfFiles.length; i++) {
+      const f = pdfFiles[i];
+      if (statusEl) statusEl.textContent = `PDF 업로드 중 (${i + 1}/${pdfFiles.length}): ${f.name}...`;
+      const urlRes = await apiFetch('/api/contracts/upload-doc', { method: 'POST', body: {} });
+      const urlData = await urlRes.json().catch(() => ({}));
+      if (!urlRes.ok || !urlData.uploadUrl) {
+        throw new Error(urlData.error || '업로드 URL 발급 실패');
+      }
+      const putRes = await fetch(urlData.uploadUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/pdf' },
+        body: f
+      });
+      const putData = await putRes.json().catch(() => ({}));
+      if (!putRes.ok || !putData.storageId) {
+        throw new Error('스토리지 파일 전송 실패');
+      }
+      const resolveRes = await apiFetch('/api/contracts/upload-doc', {
+        method: 'POST',
+        body: { storageId: putData.storageId }
+      });
+      const resolveData = await resolveRes.json().catch(() => ({}));
+      activeGreenDocs.push({
+        id: 'gd-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+        fileName: f.name,
+        size: f.size || 0,
+        storageId: putData.storageId,
+        url: resolveData.url || '',
+        uploadedAt: new Date().toISOString()
+      });
+      uploadedCount++;
+      if (listEl) listEl.innerHTML = renderGreenDocsListHtml(activeGreenDocs);
+    }
+    toast(`스캔 PDF ${uploadedCount}건이 첨부되었습니다. 하단 저장 버튼을 눌러 반영하세요.`);
+  } catch (err) {
+    console.error('handleGreenDocFilesChange error:', err);
+    toast(err.message || 'PDF 업로드 중 오류가 발생했습니다.');
+  } finally {
+    if (statusEl) statusEl.textContent = '';
+    inputEl.value = '';
+  }
+};
+
 function openEditContractPaymentDialog(contractId, fromDetail = false) {
   const k = db.contracts.find(x => x.id === contractId);
   if (!k || !accessibleC(k.cid)) {
     toast('수정할 계약 정보를 찾을 수 없습니다.');
     return;
   }
-  const c = findC(k.cid) || { id: k.cid, name: k.customerName || '고객', product: k.product || '창호', phone: k.customer_phone || '', address: '' };
-  const isRental = k.payCategory === 'rental' || k.type === '렌탈';
-  const isCard = !isRental && (k.payCategory === 'card' || k.type === '카드');
-  const initCat = isRental ? 'rental' : (isCard ? 'card' : 'cash');
+  const c = findC(k.cid) || { id: k.cid, name: k.customerName || '고객', product: k.product || '창호', phone: k.customer_phone || '', address: k.customer_address || k.customerAddress || '' };
+  const isGreen = k.payCategory === 'green' || k.type === '그린리모델링';
+  const isRental = !isGreen && (k.payCategory === 'rental' || k.type === '렌탈');
+  const isCard = !isGreen && !isRental && (k.payCategory === 'card' || k.type === '카드');
+  const initCat = isGreen ? 'green' : (isRental ? 'rental' : (isCard ? 'card' : 'cash'));
+  activeGreenDocs = Array.isArray(k.greenDocs) ? k.greenDocs.map(d => ({ ...d })) : [];
 
   const rApp = (k.rentalAppId ? db.applications.find(a => a.id === k.rentalAppId) : null) ||
                db.applications.find(a => a.id === k.id || Number(a.cid) === Number(k.cid));
@@ -9733,6 +9865,10 @@ function openEditContractPaymentDialog(contractId, fromDetail = false) {
   const depSch = schedules.find(s => s.id === 'deposit');
   const balSch = schedules.find(s => s.id === 'balance');
   const upSch = schedules.find(s => s.id === 'upfront');
+  const greenSch = schedules.find(s => s.id === 'green_bank' || s.method === 'bank');
+  const initGreenBankName = k.greenBankName || '';
+  const initGreenPaid = isGreen && Boolean(greenSch?.paid);
+  const initGreenPaidDate = greenSch?.paidDate || todayKst;
 
   const initHalf = Math.round(baseQuoteTotal / 2);
   const initRem = Math.max(0, baseQuoteTotal - initHalf);
@@ -9813,6 +9949,9 @@ function openEditContractPaymentDialog(contractId, fromDetail = false) {
           </button>
           <button type="button" class="pay-cat-btn ${initCat === 'rental' ? 'is-active' : ''}" data-action="select-contract-pay-cat" data-value="rental">
             <b>렌탈 (60개월)</b><small>월 납입금 · 초기납입금</small>
+          </button>
+          <button type="button" class="pay-cat-btn ${initCat === 'green' ? 'is-active' : ''}" data-action="select-contract-pay-cat" data-value="green">
+            <b>그린리모델링</b><small>은행 정산 · 서류 첨부</small>
           </button>
         </div>
       </div>
@@ -9940,6 +10079,48 @@ function openEditContractPaymentDialog(contractId, fromDetail = false) {
         </div>
       </div>
 
+      <!-- 4. 그린리모델링 (은행 정산 · 스캔 PDF 다중 첨부) -->
+      <div id="pay-sec-green" class="pay-detail-box" ${initCat === 'green' ? '' : 'hidden'} style="background:#f0fdf4;border-color:#bbf7d0">
+        <div class="pay-sub-head" style="color:#065f46">그린리모델링 은행 정산 · 증빙 PDF 첨부</div>
+        <div class="notice-text" style="background:#ffffff;border:1px solid #bbf7d0;color:#065f46;margin-bottom:10px">
+          그린리모델링은 <b>고객에게 직접 돈을 받지 않고</b>, 시공 완료 후 <b>협약 은행(금융기관)</b>으로부터 정산금을 입금받는 방식입니다.
+        </div>
+        <div class="field-grid">
+          <div class="field">
+            <label for="green-bank-name">정산 은행 / 금융기관명</label>
+            <input class="input" id="green-bank-name" name="greenBankName" list="green-bank-list" value="${esc(initGreenBankName)}" placeholder="예: 국민은행, 우리은행, 신한은행">
+            <datalist id="green-bank-list">
+              <option value="국민은행">
+              <option value="우리은행">
+              <option value="신한은행">
+              <option value="하나은행">
+              <option value="기업은행">
+              <option value="농협은행">
+            </datalist>
+          </div>
+          <div class="field">
+            <label for="green-bank-amount">은행 정산 예정 금액 (원)</label>
+            <input class="input money" id="green-bank-amount" name="greenBankAmount" type="text" inputmode="numeric" data-money="1" value="${esc(num(greenSch?.amount ?? baseQuoteTotal))}">
+          </div>
+        </div>
+        <div class="cash-check-inline-box" style="background:#ffffff;border-color:#bbf7d0">
+          <label class="checkline"><input type="checkbox" name="greenPaid" id="green-paid-now" ${initGreenPaid ? 'checked' : ''}> <b>은행 정산금 입금완료 체크</b></label>
+          <div id="green-paid-date-wrap" style="margin-top:8px" ${initGreenPaid ? '' : 'hidden'}>
+            <label for="green-paid-date" style="font-size:12px;font-weight:700;color:#065f46;display:block;margin-bottom:4px">은행 정산 입금일</label>
+            <input class="input" type="date" id="green-paid-date" name="greenPaidDate" value="${esc(initGreenPaidDate)}" style="max-width:200px">
+          </div>
+        </div>
+        <div class="field" style="margin-top:12px">
+          <label style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+            <span>스캔 PDF 서류 첨부 (복수 선택 가능)</span>
+            <label for="green-doc-file-input" class="btn sm primary" style="cursor:pointer;margin:0">+ PDF 파일 추가 (여러 개 가능)</label>
+          </label>
+          <input type="file" id="green-doc-file-input" accept=".pdf,application/pdf" multiple onchange="handleGreenDocFilesChange(this)" style="display:none">
+          <div id="green-upload-status" style="font-size:12px;color:#047857;font-weight:700;margin:4px 0"></div>
+          <div id="green-docs-list" style="margin-top:6px">${renderGreenDocsListHtml(activeGreenDocs)}</div>
+        </div>
+      </div>
+
       <div class="field" style="margin-top:12px">
         <label for="contract-form-note">계약 비고 / 변경 사유 메모</label>
         <textarea class="input" id="contract-form-note" name="note" style="min-height:66px" placeholder="금액 조정 사유, 결제수단 변경 협의 내용 등을 기록하세요.">${esc(k.note || '')}</textarea>
@@ -9957,7 +10138,7 @@ function openEditContractPaymentDialog(contractId, fromDetail = false) {
     body,
     '',
     '',
-    `${esc(c.name)} 고객 (${esc(k.id)}) · 현금 / 카드 / 렌탈(60개월) 조건 및 금액 변경`
+    `${esc(c.name)} 고객 (${esc(k.id)}) · 현금 / 카드 / 렌탈(60개월) / 그린리모델링 조건 및 금액 변경`
   );
   syncContractFormUI(false);
 }
@@ -11496,6 +11677,16 @@ case'select-contract-pay-cat':{
     }
     break;
   }
+case'remove-green-doc':{
+    const docId = el.dataset.docId;
+    if (docId) {
+      activeGreenDocs = activeGreenDocs.filter(d => String(d.id) !== String(docId));
+      const listEl = $('#green-docs-list');
+      if (listEl) listEl.innerHTML = renderGreenDocsListHtml(activeGreenDocs);
+      toast('첨부 PDF가 목록에서 제거되었습니다. 저장 버튼을 눌러 반영하세요.');
+    }
+    break;
+  }
 case'payment-tab':{
     paymentTab = v || 'all';
     render();
@@ -12736,7 +12927,7 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('focusout',e=>{if(e.target.dataset?.money&&!e.target.value.trim())e.target.value='0'});
 function parseCSV(text){const rows=[];let row=[],cell='',inside=false;for(let i=0;i<text.length;i++){const c=text[i];if(c==='"'){if(inside&&text[i+1]==='"'){cell+='"';i++}else inside=!inside}else if(c===','&&!inside){row.push(cell);cell=''}else if((c==='\n'||c==='\r')&&!inside){if(c==='\r'&&text[i+1]==='\n')i++;row.push(cell);if(row.some(v=>v.trim()))rows.push(row);row=[];cell=''}else cell+=c}row.push(cell);if(row.some(v=>v.trim()))rows.push(row);return rows}
-document.addEventListener('change',async e=>{const el=e.target,id=el.id;if(el.name==='color'&&el.closest('.badge-color-options')){const picker=el.closest('.badge-color-options');$$('.badge-color-opt',picker).forEach(lbl=>{lbl.classList.toggle('is-selected',Boolean($('input[name="color"]',lbl)?.checked))});return}if(id==='contract-form-cid'&&el.tagName==='SELECT'){const selC=accessibleC(el.value);const qEl=$('#contract-quote-total');if(selC&&qEl){const nextAmt=selC.finalQuote?.totalPrice||selC.roughQuote?.totalPrice||selC.quote||0;qEl.value=num(nextAmt);const presetBox=$('#quote-price-presets-box');if(presetBox)presetBox.innerHTML=renderQuotePricePresetsHtml(selC,nextAmt);const presetEl=$('#rental-monthly-preset');if(presetEl)presetEl.value=nextAmt>10000000?'222000':'111000';syncContractFormUI(true,'customer');}return}if(el.closest('#edit-form[data-submit="contract"], #edit-form[data-submit="edit-contract-payment"]')){if(el.name==='cardOption'){syncContractFormUI(true,'card-option');return}if(el.name==='cashOption'||el.id==='rental-monthly-preset'){syncContractFormUI(true,el.name||el.id);return}if(['cashPaid','cardInstallmentMonths','rentalUpfrontMethod','rentalCashPaid'].includes(el.name)){syncContractFormUI(false,el.name);return}}if(id==='pay-link-cid'&&el.tagName==='SELECT'){const selC=accessibleC(el.value);const f=el.closest('form');if(selC&&f){const nInp=$('input[name="customerName"]',f);const pInp=$('input[name="customerPhone"]',f);const aInp=$('input[name="amount"]',f);if(nInp)nInp.value=selC.name||'';if(pInp)pInp.value=selC.phone||'';if(aInp){const qAmt=selC.finalQuote?.totalPrice||selC.roughQuote?.totalPrice||selC.quote||0;aInp.value=num(qAmt);}}return}if(el.name==='allowed_menu'){syncDialogMenuCards();return}if(id==='user-role-select'){const form=el.closest('#user-perm-form');if(form&&form.dataset.mode==='create'){const def=getDefaultMenusByRole(el.value);$$('input[name="allowed_menu"][type="checkbox"]',form).forEach(inp=>{inp.checked=inp.dataset.locked==='1'?true:def.includes(inp.value)});syncDialogMenuCards()}return}if(el.dataset.selectAll){
+document.addEventListener('change',async e=>{const el=e.target,id=el.id;if(el.name==='color'&&el.closest('.badge-color-options')){const picker=el.closest('.badge-color-options');$$('.badge-color-opt',picker).forEach(lbl=>{lbl.classList.toggle('is-selected',Boolean($('input[name="color"]',lbl)?.checked))});return}if(id==='contract-form-cid'&&el.tagName==='SELECT'){const selC=accessibleC(el.value);const qEl=$('#contract-quote-total');if(selC&&qEl){const nextAmt=selC.finalQuote?.totalPrice||selC.roughQuote?.totalPrice||selC.quote||0;qEl.value=num(nextAmt);const presetBox=$('#quote-price-presets-box');if(presetBox)presetBox.innerHTML=renderQuotePricePresetsHtml(selC,nextAmt);const presetEl=$('#rental-monthly-preset');if(presetEl)presetEl.value=nextAmt>10000000?'222000':'111000';syncContractFormUI(true,'customer');}return}if(el.closest('#edit-form[data-submit="contract"], #edit-form[data-submit="edit-contract-payment"]')){if(el.name==='cardOption'){syncContractFormUI(true,'card-option');return}if(el.name==='cashOption'||el.id==='rental-monthly-preset'){syncContractFormUI(true,el.name||el.id);return}if(['cashPaid','cardInstallmentMonths','rentalUpfrontMethod','rentalCashPaid','greenPaid'].includes(el.name)){syncContractFormUI(false,el.name);return}}if(id==='pay-link-cid'&&el.tagName==='SELECT'){const selC=accessibleC(el.value);const f=el.closest('form');if(selC&&f){const nInp=$('input[name="customerName"]',f);const pInp=$('input[name="customerPhone"]',f);const aInp=$('input[name="amount"]',f);if(nInp)nInp.value=selC.name||'';if(pInp)pInp.value=selC.phone||'';if(aInp){const qAmt=selC.finalQuote?.totalPrice||selC.roughQuote?.totalPrice||selC.quote||0;aInp.value=num(qAmt);}}return}if(el.name==='allowed_menu'){syncDialogMenuCards();return}if(id==='user-role-select'){const form=el.closest('#user-perm-form');if(form&&form.dataset.mode==='create'){const def=getDefaultMenusByRole(el.value);$$('input[name="allowed_menu"][type="checkbox"]',form).forEach(inp=>{inp.checked=inp.dataset.locked==='1'?true:def.includes(inp.value)});syncDialogMenuCards()}return}if(el.dataset.selectAll){
   const scope=el.dataset.selectAll;
   if(scope==='quote-versions'){
     const {allRows,inquiryRows}=getQuoteRows();
@@ -13032,6 +13223,18 @@ case'contract':{
         balanceAmount: balAmt,
         priorDepositPaid: Boolean(d.cardPriorDepositPaid)
       };
+    } else if (payCategory === 'green') {
+      const greenAmt = Math.max(0, parseNum(d.greenBankAmount ?? quoteTotal));
+      payload = {
+        ...payload,
+        type: '그린리모델링',
+        payOption: 'green_bank',
+        quoteTotal: greenAmt,
+        greenBankName: String(d.greenBankName || '').trim(),
+        greenDocs: activeGreenDocs,
+        cashPaid: Boolean(d.greenPaid),
+        cashPaidDate: d.greenPaidDate || todayKst
+      };
     } else {
       const preset = d.rentalMonthlyPreset || '111000';
       const rentalMonthly = preset === 'custom'
@@ -13064,7 +13267,7 @@ case'contract':{
         await syncFromServer();
         const refreshedC = accessibleC(c.id) || c;
         refreshedC.status = '계약진행';
-        const catKo = payCategory === 'rental' ? '렌탈(60개월)' : payCategory === 'card' ? '카드' : '현금';
+        const catKo = payCategory === 'green' ? '그린리모델링(은행정산)' : payCategory === 'rental' ? '렌탈(60개월)' : payCategory === 'card' ? '카드' : '현금';
         audit(
           c.id,
           `${catKo} 계약 등록 (${cData.contractId || ''} · ${won(payload.quoteTotal)}) · 고객 상태 자동 변경: ${prevCustStatus} → 계약진행`
@@ -13143,6 +13346,18 @@ case'edit-contract-payment':{
         balanceAmount: balAmt,
         priorDepositPaid: Boolean(d.cardPriorDepositPaid)
       };
+    } else if (payCategory === 'green') {
+      const greenAmt = Math.max(0, parseNum(d.greenBankAmount ?? quoteTotal));
+      payload = {
+        ...payload,
+        type: '그린리모델링',
+        payOption: 'green_bank',
+        quoteTotal: greenAmt,
+        greenBankName: String(d.greenBankName || '').trim(),
+        greenDocs: activeGreenDocs,
+        cashPaid: Boolean(d.greenPaid),
+        cashPaidDate: d.greenPaidDate || todayKst
+      };
     } else {
       const preset = d.rentalMonthlyPreset || '111000';
       const rentalMonthly = preset === 'custom'
@@ -13177,7 +13392,7 @@ case'edit-contract-payment':{
       }
       await syncFromServer();
       if (c) {
-        const catKo = payCategory === 'rental' ? '렌탈(60개월)' : payCategory === 'card' ? '카드' : '현금';
+        const catKo = payCategory === 'green' ? '그린리모델링(은행정산)' : payCategory === 'rental' ? '렌탈(60개월)' : payCategory === 'card' ? '카드' : '현금';
         audit(
           c.id,
           `계약 결제방식·금액 수정 (${id} · ${catKo} · ${payCategory === 'rental' ? `월 ${won(payload.rentalMonthly)}` : won(payload.quoteTotal)})`

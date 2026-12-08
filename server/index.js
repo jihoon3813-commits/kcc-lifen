@@ -23,6 +23,7 @@ import smsBridgeRoutes from './routes/smsBridge.js';
 import archiveRoutes from './routes/archive.js';
 import econtractsHandler from '../api/contracts/econtracts.js';
 import econtractTemplatesHandler from '../api/contracts/templates.js';
+import contractUploadDocHandler from '../api/contracts/upload-doc.js';
 import contractSignHandler from '../api/public/quotes/contract-sign.js';
 
 // 1. Initialize DB & Seed if empty
@@ -76,6 +77,7 @@ app.use('/uploads', express.static(config.uploadsDir));
 // 3. API Routes
 app.all('/api/contracts/econtracts', econtractsHandler);
 app.all('/api/contracts/templates', econtractTemplatesHandler);
+app.all('/api/contracts/upload-doc', contractUploadDocHandler);
 app.post('/api/public/quotes/contract-sign', contractSignHandler);
 app.use('/api/auth', authRoutes);
 app.use('/api/customers', customerRoutes);

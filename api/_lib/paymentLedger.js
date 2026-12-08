@@ -127,9 +127,10 @@ export function buildContractPaymentMeta(input = {}) {
   const projectId = Number(input.projectId || input.cid || 0);
 
   let payCategory = String(input.payCategory || "").trim().toLowerCase();
-  if (!["cash", "card", "rental"].includes(payCategory)) {
+  if (!["cash", "card", "rental", "green"].includes(payCategory)) {
     const rawType = String(input.type || "");
-    if (rawType.includes("렌탈") || contractNo.startsWith("R-")) payCategory = "rental";
+    if (rawType.includes("그린")) payCategory = "green";
+    else if (rawType.includes("렌탈") || contractNo.startsWith("R-")) payCategory = "rental";
     else if (rawType.includes("카드")) payCategory = "card";
     else payCategory = "cash";
   }
@@ -137,6 +138,49 @@ export function buildContractPaymentMeta(input = {}) {
   const quoteTotal = Math.max(0, Number(input.quoteTotal ?? input.totalAmount ?? input.amount ?? 0));
   const cashPaid = Boolean(input.cashPaid);
   const cashPaidDate = String(input.cashPaidDate || todayKst).slice(0, 10) || todayKst;
+
+  if (payCategory === "green") {
+    const greenBankName = String(input.greenBankName || "").trim();
+    const greenDocs = Array.isArray(input.greenDocs)
+      ? input.greenDocs
+          .filter((d) => d && d.fileName)
+          .map((d) => ({
+            id: String(d.id || crypto.randomBytes(4).toString("hex")),
+            fileName: String(d.fileName),
+            size: Math.max(0, Number(d.size || 0)),
+            storageId: String(d.storageId || ""),
+            url: String(d.url || ""),
+            uploadedAt: String(d.uploadedAt || nowIso),
+          }))
+      : [];
+
+    const schedules = [
+      {
+        id: "green_bank",
+        label: greenBankName ? `은행 정산 (${greenBankName})` : "은행 정산",
+        method: "bank",
+        installmentMonths: 0,
+        amount: quoteTotal,
+        paid: cashPaid,
+        paidDate: cashPaid ? cashPaidDate : "",
+        paidAt: cashPaid ? nowIso : "",
+        paymentOrderId: "",
+      },
+    ];
+
+    return {
+      contractNo,
+      projectId,
+      payCategory: "green",
+      payOption: "green_bank",
+      installmentMonths: 0,
+      quoteTotal,
+      greenBankName,
+      greenDocs,
+      schedules,
+      updatedAt: nowIso,
+    };
+  }
 
   if (payCategory === "rental") {
     const rentalMonths = Number(input.rentalMonths || 60) || 60;
@@ -295,6 +339,12 @@ export function buildContractPaymentMeta(input = {}) {
 
 export function formatPayMethodDisplay(meta, fallbackType = "일시불") {
   if (!meta) return { badgeText: fallbackType, subText: "" };
+  if (meta.payCategory === "green") {
+    return {
+      badgeText: "그린리모델링",
+      subText: meta.greenBankName ? `은행 정산 · ${meta.greenBankName}` : "은행 정산(고객 수납 없음)",
+    };
+  }
   if (meta.payCategory === "rental") {
     const upM =
       meta.rentalUpfront > 0
@@ -467,7 +517,9 @@ export async function syncContractTotalsToConvex(contractNo, meta, fallbackOrder
       const anySchedulePaid =
         Array.isArray(meta.schedules) && meta.schedules.some((s) => Boolean(s.paid));
 
-      if (meta.payCategory === "rental") {
+      if (meta.payCategory === "green") {
+        nextStatus = allSchedulesPaid ? "정산완료" : "은행정산대기";
+      } else if (meta.payCategory === "rental") {
         if (allSchedulesPaid) nextStatus = "초기납입완료";
         else if (nextStatus === "초기납입완료") nextStatus = "약정대기";
         else nextStatus = existing?.status || "약정대기";
