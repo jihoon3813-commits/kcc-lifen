@@ -130,8 +130,7 @@ function normalizeUserRecord(raw, idx = 0) {
   const finalMenus = ALL_MENU_KEYS.filter(k =>
     validMenus.includes(k) ||
     (username === 'admin' && k === 'settings') ||
-    ((roleCode === 'hq_admin' || username === 'admin') && (k === 'inquiries' || k === 'econtracts')) ||
-    (k === 'econtracts' && validMenus.includes('contracts'))
+    ((roleCode === 'hq_admin' || username === 'admin') && k === 'inquiries')
   );
   return {
     id: raw.id ?? (idx + 1),

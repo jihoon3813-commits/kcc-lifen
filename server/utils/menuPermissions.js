@@ -2,8 +2,10 @@ import { parseNotifyPrefs } from '../../api/_lib/notifyPrefsHelper.js';
 
 export const ALL_MENUS = [
   { key: 'customers', label: '고객관리' },
+  { key: 'inquiries', label: '문의관리' },
   { key: 'quotes', label: '견적관리' },
   { key: 'contracts', label: '계약관리' },
+  { key: 'econtracts', label: '전자계약 관리' },
   { key: 'payments', label: '카드결제' },
   { key: 'products', label: '상품관리' },
   { key: 'partners', label: '파트너관리' },
@@ -90,8 +92,10 @@ export function parseAllowedMenus(raw, role, username = '') {
   if (username === 'admin') {
     validSet.add('settings');
     validSet.add('payments');
+    validSet.add('inquiries');
   } else if (normalizeRoleCode(role) === 'hq_admin') {
     validSet.add('payments');
+    validSet.add('inquiries');
   }
 
   return ALL_MENU_KEYS.filter(k => validSet.has(k));
