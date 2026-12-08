@@ -4191,6 +4191,37 @@ function openEcontractTemplateDialog(templateId = '') {
 function contractsPage(){
   const cs = visibleCustomers();
   const items = db.contracts.filter(k => cs.some(c => c.id === k.cid));
+  for (const c of cs) {
+    if (c.status === '계약진행' && !items.some(k => Number(k.cid) === Number(c.id))) {
+      const amt = Number(c.quote || 0);
+      items.push({
+        id: `AUTO-${c.id}`,
+        contract_no: `AUTO-${c.id}`,
+        cid: Number(c.id),
+        project_id: Number(c.id),
+        customerName: c.name || '',
+        customer_name: c.name || '',
+        customer_phone: c.phone || '',
+        partner: c.partner || '직영',
+        product: c.product || '창호',
+        type: '현금',
+        payCategory: 'cash',
+        payOption: 'full',
+        payMethod: '계약진행 자동연동',
+        payBadge: '계약진행',
+        schedules: [],
+        cardOrders: [],
+        status: '미수납',
+        amount: amt,
+        quoteTotal: amt,
+        paid: 0,
+        balance: amt,
+        date: c.date || '',
+        createdAt: c.updatedAt || c.createdAt || '',
+        isAutoLinked: true
+      });
+    }
+  }
   const apps = sortByActivityState(
     db.applications.filter(k => cs.some(c => c.id === k.cid)),
     getActivityState,

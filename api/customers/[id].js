@@ -180,6 +180,32 @@ export default async function handler(req, res) {
       const actorName = auth.user.name || "관리자";
       if (result.statusChanged) {
         const normalizedStatus = String(result.status || "").replace(/\s+/g, "");
+        if (normalizedStatus === "계약진행") {
+          try {
+            const cData = await convexClient.query(api.crm.listContracts, {});
+            const hasExisting = (cData?.contracts || []).some(
+              (c) => Number(c.projectId) === projectId && c.status !== "cancelled"
+            );
+            if (!hasExisting) {
+              const totalAmt = Number(proj.quoteAmount || 0);
+              const kstDate = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
+              await convexClient.mutation(api.crm.upsertContract, {
+                contractNo: `C-${projectId}-${String(Date.now()).slice(-4)}`,
+                projectId,
+                customerName: proj.customerName || "",
+                customerPhone: proj.customerPhone || "",
+                status: "미수납",
+                totalAmount: totalAmt,
+                depositAmount: 0,
+                balanceAmount: totalAmt,
+                contractDate: kstDate,
+                signedAt: "",
+              });
+            }
+          } catch (autoCErr) {
+            console.warn("[customers PATCH] auto-create contract warning:", autoCErr?.message || autoCErr);
+          }
+        }
         const quoteReqEvent =
           normalizedStatus === "가견적요청"
             ? "roughQuoteRequest"

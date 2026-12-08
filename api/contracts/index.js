@@ -241,6 +241,54 @@ export default async function handler(req, res) {
         mapContract(c, projectMap, rentalByAppNo, rentalByProject, ledger)
       );
       const contractNoSet = new Set(contracts.map((c) => c.contract_no));
+      const contractProjectSet = new Set(contracts.map((c) => Number(c.project_id)));
+
+      for (const p of projects) {
+        if (
+          p.status === "계약진행" &&
+          !contractProjectSet.has(Number(p.projectId)) &&
+          (!isPartner || p.partnerName === auth.user.org_name)
+        ) {
+          const amt = Number(p.quoteAmount || 0);
+          const date = (p.updatedAt || p.createdAt || "").slice(0, 10);
+          contracts.push({
+            id: `AUTO-${p.projectId}`,
+            contract_no: `AUTO-${p.projectId}`,
+            cid: Number(p.projectId),
+            project_id: Number(p.projectId),
+            customerName: p.customerName || "",
+            customer_name: p.customerName || "",
+            customer_phone: p.customerPhone || "",
+            partner: p.partnerName || "직영",
+            product: p.product || "창호",
+            type: "현금",
+            payCategory: "cash",
+            payOption: "full",
+            installmentMonths: 0,
+            payMethod: "계약진행 자동연동",
+            payBadge: "계약진행",
+            schedules: [],
+            cardOrders: [],
+            note: "고객관리 진행구분(계약진행) 자동 연동",
+            status: "미수납",
+            amount: amt,
+            quoteTotal: amt,
+            paid: 0,
+            balance: amt,
+            total_amount: amt,
+            deposit_amount: 0,
+            balance_amount: amt,
+            date,
+            contract_date: date,
+            signed_at: "",
+            createdAt: p.updatedAt || p.createdAt || "",
+            created_at: p.updatedAt || p.createdAt || "",
+            createdAtText: (p.updatedAt || p.createdAt || date).replace("T", " ").slice(0, 16),
+            updatedAt: p.updatedAt || "",
+          });
+          contractProjectSet.add(Number(p.projectId));
+        }
+      }
 
       for (const a of rentalApps || []) {
         if (!a.projectId || contractNoSet.has(a.appNo)) continue;
