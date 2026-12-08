@@ -4263,15 +4263,7 @@ function contractsPage(){
     (canEditSettings ? btn('계약·수납상태 설정', 'go-contract-settings', 'settings', 'secondary') : '') +
     btn('계약 등록', 'new-contract', 'plus', 'primary');
 
-  const newBanner = ns.totalNew > 0
-    ? `<div class="new-24h-bar">
-        <div style="display:flex;align-items:center;gap:9px;flex-wrap:wrap">
-          ${icon('bell')}
-          <b>최근 24시간 이내 신규 접수 <span class="new-count-highlight">${ns.totalNew}건</span></b>
-          <span class="new-bar-desc">신규 계약 및 렌탈 신청 건에 <span class="new-label" style="vertical-align:1px">NEW</span> 라벨이 자동 표시됩니다.</span>
-        </div>
-      </div>`
-    : '';
+  const newBanner = '';
 
   const tabMeta = [
     ['all', '전체 계약', ns.allContractNew],
