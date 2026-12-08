@@ -4288,7 +4288,7 @@ function contractsPage(){
         <table class="mobile-card-table contract-master-table">
           <thead><tr><th style="width:36px"><input type="checkbox" data-select-all="contracts" ${allContractsSelected ? 'checked' : ''} aria-label="계약 고객 전체 선택"></th>${contractTab === 'rental' 
             ? '<th style="width:26%">고객 / 신청번호</th><th style="width:18%">렌탈 조건</th><th style="width:20%">월 납부금</th><th style="width:14%">심사 상태</th><th style="width:10%">접수일시</th><th style="width:12%">관리</th>' 
-            : '<th style="width:22%">고객 / 공사건</th><th style="width:13%">결제방식</th><th style="width:18%">계약금액 / 조건</th><th style="width:22%">수납 / 입금·결제체크</th><th style="width:12%">진행 상태</th><th style="width:13%">관리</th>'
+            : '<th style="width:20%">고객 / 공사건</th><th style="width:12%">결제방식</th><th style="width:16%">계약금액 / 조건</th><th style="width:20%">수납 / 입금·결제체크</th><th style="width:11%">시공예정일</th><th style="width:10%">진행 상태</th><th style="width:11%">관리</th>'
           }</tr></thead>
           <tbody>${contractTab === 'rental'
             ? apps.map(a => {
@@ -4436,12 +4436,23 @@ function contractsPage(){
                   ${(isRental && rAppId) ? btn('렌탈 심사', 'application', 'file', 'sm purple-btn', `data-id="${rAppId}"`) : ''}
                 </div>`;
 
+                const buildDateHtml = buildDt
+                  ? `<div style="display:flex;flex-direction:column;align-items:flex-start;gap:4px">
+                      <b style="color:#047857;font-size:12.5px">${esc(buildDt)}</b>
+                      <button type="button" class="btn sm soft" data-action="open-build-date" data-id="${esc(k.id)}" data-cid="${cid}" style="padding:2px 8px;font-size:11px">변경</button>
+                    </div>`
+                  : `<div style="display:flex;flex-direction:column;align-items:flex-start;gap:4px">
+                      <span style="font-size:11.5px;color:#94a3b8">미등록</span>
+                      <button type="button" class="btn sm primary" data-action="open-build-date" data-id="${esc(k.id)}" data-cid="${cid}" style="padding:3px 9px;font-size:11px">등록하기</button>
+                    </div>`;
+
                 return `<tr class="${strip.cls.trim()}">
                   <td><input type="checkbox" data-select="${cid}" ${selected.has(cid) ? 'checked' : ''} aria-label="${esc(c.name)} 선택"></td>
                   <td class="card-primary">${custCellHtml}</td>
                   <td data-label="결제방식">${payTypeHtml}</td>
                   <td data-label="계약금액 / 조건" class="money">${priceHtml}</td>
                   <td data-label="수납 / 선납 현황" class="money">${paidHtml}</td>
+                  <td data-label="시공예정일">${buildDateHtml}</td>
                   <td data-label="진행 상태">${statusHtml}</td>
                   <td class="card-actions">${actionsHtml}</td>
                 </tr>`;
@@ -9836,6 +9847,32 @@ window.handleGreenDocFilesChange = async function(inputEl) {
   }
 };
 
+function openQuickBuildDateDialog(contractId, cid) {
+  const k = db.contracts.find(x => x.id === contractId);
+  const c = findC(cid || k?.cid);
+  const curDate = k?.buildDate || c?.build || '';
+  const body = `<form id="edit-form" data-submit="save-quick-build-date" data-id="${esc(contractId || ('AUTO-' + cid))}">
+    <div class="dialog-body">
+      <div class="file-card" style="margin:0 0 12px;background:#f7faff">
+        ${icon('calendar')}
+        <div style="flex:1">
+          <b>${esc(c?.name || k?.customerName || '고객')} · ${esc(c?.product || k?.product || '창호')}</b>
+          <small>시공예정일을 저장하면 고객관리 시공일과 전자계약서 시공예정일에 자동 반영됩니다.</small>
+        </div>
+      </div>
+      <div class="field">
+        <label for="quick-build-date-input">시공예정일 선택</label>
+        <input class="input" type="date" id="quick-build-date-input" name="buildDate" value="${esc(curDate)}" style="cursor:pointer">
+      </div>
+    </div>
+    <div class="dialog-footer">
+      ${btn('취소', 'close')}
+      <button type="submit" class="btn primary">${icon('check')}시공예정일 저장</button>
+    </div>
+  </form>`;
+  openDialog('시공예정일 등록 · 변경', body, '', '', `${esc(c?.name || k?.customerName || '고객')} (${esc(contractId || ('AUTO-' + cid))})`);
+}
+
 function openEditContractPaymentDialog(contractId, fromDetail = false) {
   const k = db.contracts.find(x => x.id === contractId);
   if (!k || !accessibleC(k.cid)) {
@@ -11698,6 +11735,10 @@ case'select-contract-pay-cat':{
     }
     break;
   }
+case'open-build-date':{
+    openQuickBuildDateDialog(id, el.dataset.cid);
+    break;
+  }
 case'remove-green-doc':{
     const docId = el.dataset.docId;
     if (docId) {
@@ -13311,6 +13352,28 @@ case'contract':{
       }
     } catch (err) {
       toast('서버 연결 중 오류가 발생했습니다: ' + (err?.message || ''));
+      return;
+    }
+  }
+case'save-quick-build-date':{
+    const buildDate = String(d.buildDate || '').trim();
+    try {
+      const res = await apiFetch('/api/contracts/' + encodeURIComponent(id), {
+        method: 'PATCH',
+        body: { buildDate }
+      });
+      const resData = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast(resData.error || '시공예정일 저장에 실패했습니다.');
+        return;
+      }
+      await syncFromServer();
+      closeDialog();
+      render();
+      toast(resData.message || '시공예정일이 저장되었습니다.');
+      break;
+    } catch (err) {
+      toast('시공예정일 저장 중 오류가 발생했습니다: ' + (err?.message || ''));
       return;
     }
   }

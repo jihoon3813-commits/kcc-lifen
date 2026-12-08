@@ -607,6 +607,36 @@ export default async function handler(req, res) {
         });
       }
 
+      if (
+        body.buildDate !== undefined &&
+        body.totalAmount === undefined &&
+        body.total_amount === undefined &&
+        body.status === undefined &&
+        body.note === undefined
+      ) {
+        const nextBuildDate = String(body.buildDate || "").trim();
+        const ledger = await loadPaymentLedger();
+        if (ledger.contractMeta?.[target.contractNo]) {
+          ledger.contractMeta[target.contractNo].buildDate = nextBuildDate;
+          ledger.contractMeta[target.contractNo].updatedAt = nowIso;
+          await savePaymentLedger(ledger);
+        }
+        if (target.projectId) {
+          await convexClient
+            .mutation(api.crm.updateProject, {
+              projectId: target.projectId,
+              build: nextBuildDate,
+              userName: auth.user?.name || "관리자",
+            })
+            .catch(() => {});
+        }
+        return res.status(200).json({
+          updated: true,
+          buildDate: nextBuildDate,
+          message: nextBuildDate ? "시공예정일이 저장되었습니다." : "시공예정일이 초기화되었습니다.",
+        });
+      }
+
       const totalAmount = Number(body.totalAmount ?? body.total_amount ?? target.totalAmount);
       const depositAmount = Number(
         body.depositAmount ?? body.deposit_amount ?? target.depositAmount
