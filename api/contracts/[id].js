@@ -431,6 +431,11 @@ export default async function handler(req, res) {
         nextMeta.updatedAt = nowIso;
         nextMeta.note =
           body.note !== undefined ? String(body.note || "").trim() : String(prevMeta.note || "");
+        const nextBuildDate =
+          body.buildDate !== undefined
+            ? String(body.buildDate || "").trim()
+            : String(prevMeta.buildDate || proj?.buildDate || proj?.build || "").trim();
+        nextMeta.buildDate = nextBuildDate;
 
         // 이미 카드결제 승인(paid)이 완료된 내역이 있으면 보존
         for (const sch of nextMeta.schedules || []) {
@@ -564,6 +569,16 @@ export default async function handler(req, res) {
           contractDate,
           signedAt: confirmedPaid > 0 ? target.signedAt || nowIso : target.signedAt,
         });
+
+        if (body.buildDate !== undefined && target.projectId) {
+          await convexClient
+            .mutation(api.crm.updateProject, {
+              projectId: target.projectId,
+              build: nextBuildDate,
+              userName: auth.user?.name || "관리자",
+            })
+            .catch(() => {});
+        }
 
         if (nextMeta.payCategory === "rental") {
           await convexClient

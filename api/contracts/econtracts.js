@@ -320,7 +320,7 @@ export default async function handler(req, res) {
       const rentalMonths = Number(body.rentalMonths ?? 60);
       const extraNotice = String(body.extraNotice || "").trim();
       const contractDate = String(body.contractDate || nowKstDate()).slice(0, 10);
-      const scheduledDate = String(body.scheduledDate || "").trim();
+      const scheduledDate = String(body.scheduledDate || project.buildDate || project.build || "").trim();
       const specialTerms =
         body.specialTerms !== undefined
           ? String(body.specialTerms)
@@ -397,6 +397,16 @@ export default async function handler(req, res) {
         updatedAt: nowIso,
       };
       await saveEcontractDocs(convexClient, api, docsMap);
+
+      if (scheduledDate && scheduledDate !== String(project.buildDate || project.build || "").trim()) {
+        await convexClient
+          .mutation(api.crm.updateProject, {
+            projectId,
+            build: scheduledDate,
+            userName: auth.user.name || auth.user.username || "관리자",
+          })
+          .catch(() => {});
+      }
 
       // Update project status to '전자계약 발송' when pending e-contract is issued
       if (status === "pending") {

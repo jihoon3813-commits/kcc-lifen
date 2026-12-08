@@ -3456,10 +3456,21 @@ async function openIssueEcontractDialog(preselectProjectId = 0) {
   const upfrontInp = $('#ec-issue-upfront');
   const monthlyInp = $('#ec-issue-monthly');
   const monthsInp = $('#ec-issue-months');
+  const schedInp = $('#ec-issue-sched');
+  if (schedInp) {
+    schedInp.addEventListener('input', () => { schedInp.dataset.userEdited = '1'; });
+  }
+  if (projSel && schedInp) {
+    projSel.addEventListener('change', () => { delete schedInp.dataset.userEdited; });
+  }
 
   const applyAmountsForSelection = () => {
     const pid = Number(projSel?.value || 0);
     const cust = cs.find(x => Number(x.id) === pid) || null;
+    if (schedInp && !schedInp.dataset.userEdited) {
+      const kMatch = (db.contracts || []).find(k => Number(k.cid) === pid);
+      schedInp.value = kMatch?.buildDate || cust?.build || '';
+    }
     const selectedOpt = quoteSel?.selectedOptions?.[0];
     const qPrice = Number(selectedOpt?.dataset?.price || cust?.quote || 0);
     const selectedType = $('#issue-econtract-form input[name="contractType"]:checked')?.value || 'lump_sum';
@@ -4350,6 +4361,7 @@ function contractsPage(){
                 const strip = activityStripInfo(getActivityState(k), '최근 24시간 이내 신규 계약');
                 const custPhone = c.phone || k.customer_phone || '';
                 const custAddr = c.address || k.customer_address || k.customerAddress || '';
+                const buildDt = k.buildDate || c.build || '';
                 const custCellHtml = `
                   <div class="contract-cust-cell">
                     <div class="contract-cust-top">
@@ -4360,6 +4372,7 @@ function contractsPage(){
                     <div class="contract-cust-meta">
                       <span class="contract-id-code">${esc(k.id)}</span>
                       <span class="contract-date-text">${k.createdAtText ? esc(k.createdAtText) : esc(k.date || '-')}</span>
+                      ${buildDt ? `<span class="badge green" style="font-size:10.5px;padding:1px 6px" title="시공예정일: ${esc(buildDt)}">시공 ${esc(buildDt.length >= 10 ? buildDt.slice(5).replace('-', '.') : buildDt)}</span>` : ''}
                     </div>
                     ${(custPhone || custAddr) ? `<div style="font-size:11.5px;color:#475569;margin-top:3px;line-height:1.45">${custPhone ? `<span>📞 ${esc(custPhone)}</span>` : ''}${custAddr ? `<span style="display:block;color:#64748b;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:250px" title="${esc(custAddr)}">📍 ${esc(custAddr)}</span>` : ''}</div>` : ''}
                   </div>`;
@@ -9868,6 +9881,7 @@ function openEditContractPaymentDialog(contractId, fromDetail = false) {
   const initGreenBankName = k.greenBankName || '';
   const initGreenPaid = isGreen && Boolean(greenSch?.paid);
   const initGreenPaidDate = greenSch?.paidDate || todayKst;
+  const initBuildDate = k.buildDate || c.build || '';
 
   const initHalf = Math.round(baseQuoteTotal / 2);
   const initRem = Math.max(0, baseQuoteTotal - initHalf);
@@ -9934,6 +9948,14 @@ function openEditContractPaymentDialog(contractId, fromDetail = false) {
           <select class="input" id="contract-form-status" name="status">
             ${options(statusList, k.status)}
           </select>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="contract-form-build-date">시공예정일 (시공일)</label>
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+          <input class="input" type="date" id="contract-form-build-date" name="buildDate" value="${esc(initBuildDate)}" style="max-width:220px;cursor:pointer">
+          <small style="color:#64748b">고객관리 시공일 및 전자계약서 시공예정일과 자동 연동됩니다.</small>
         </div>
       </div>
 
@@ -13309,6 +13331,7 @@ case'edit-contract-payment':{
       updatePaymentTerms: true,
       payCategory,
       quoteTotal,
+      buildDate: String(d.buildDate || '').trim(),
       status: String(d.status || '').trim(),
       note: contractNote
     };
