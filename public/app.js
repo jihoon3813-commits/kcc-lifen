@@ -14141,7 +14141,7 @@ case'messaging-config':{
           customerReceiptKakaoEnabled: Boolean(formEl?.querySelector('[name="customerReceiptKakaoEnabled"]')?.checked),
           kakaoTemplateNameReceipt: (d.kakaoTemplateNameReceipt || '').trim(),
           msgTemplateCustomerReceipt: (d.msgTemplateCustomerReceipt || '').trim(),
-          econtractAutoSmsEnabled: Boolean(form.querySelector('[name="econtractAutoSmsEnabled"]')?.checked),
+          econtractAutoSmsEnabled: Boolean(formEl?.querySelector('[name="econtractAutoSmsEnabled"]')?.checked),
           msgTemplateEcontract: (d.msgTemplateEcontract || '').trim()
         }
       });
