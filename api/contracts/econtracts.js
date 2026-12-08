@@ -227,15 +227,19 @@ export default async function handler(req, res) {
             continue;
           }
           try {
-            const sendRes = await dispatchMessage(convexClient, api, null, {
-              channel: "sms",
-              phone: targetPhone,
-              message: customMessage || item.message,
-              customerName: item.customerName,
-              projectId: item.projectId,
-              sentBy: auth.user.name || auth.user.username || "관리자",
-              title: "KCC홈씨씨 시공 전자계약서 안내",
-            });
+            const sendRes = await dispatchMessage(
+              msgCfg,
+              {
+                channel: "sms",
+                to: targetPhone,
+                recipientName: item.customerName,
+                message: customMessage || item.message,
+                projectId: item.projectId,
+                quoteType: "전자계약서",
+                sentBy: auth.user.name || auth.user.username || "관리자",
+              },
+              { convexClient, api }
+            );
             if (sendRes?.ok === false) {
               failCount += 1;
               docsMap[item.contractNo] = {
@@ -252,7 +256,7 @@ export default async function handler(req, res) {
                 smsStatus: "sent",
                 smsSentAt: kstNow,
                 smsSentCount: prevCnt + 1,
-                smsLastError: "",
+                smsLastError: sendRes?.simulated ? "시뮬레이션(문자 연동 설정 꺼짐)" : "",
                 updatedAt: new Date().toISOString(),
               };
             }
@@ -436,15 +440,19 @@ export default async function handler(req, res) {
               .replace(/#\{계약링크\}/g, contractLink)
               .replace(/#\{대표번호\}/g, msgCfg.senderPhone || "1588-0883");
 
-            const sendRes = await dispatchMessage(convexClient, api, null, {
-              channel: "sms",
-              phone: project.customerPhone,
-              message: msgText,
-              customerName: project.customerName,
-              projectId,
-              sentBy: auth.user.name || auth.user.username || "관리자",
-              title: "KCC홈씨씨 시공 전자계약서 안내",
-            });
+            const sendRes = await dispatchMessage(
+              msgCfg,
+              {
+                channel: "sms",
+                to: project.customerPhone,
+                recipientName: project.customerName,
+                message: msgText,
+                projectId,
+                quoteType: "전자계약서",
+                sentBy: auth.user.name || auth.user.username || "관리자",
+              },
+              { convexClient, api }
+            );
             const kstNow = new Date(Date.now() + 9 * 3600 * 1000)
               .toISOString()
               .replace("T", " ")
