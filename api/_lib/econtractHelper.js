@@ -1,5 +1,6 @@
 export const ECONTRACT_TEMPLATES_KEY = "econtract_templates";
 export const ECONTRACT_DOCS_KEY = "econtract_docs";
+export const MOBILE_PROGRESS_STATE_KEY = "mobile_progress_state_v1";
 
 export const COMPANY_INFO = {
   name: "주식회사 라이프앤조이",
@@ -280,65 +281,131 @@ export function isScheduledDatePassed(scheduledDate) {
   return s < getTodayKstYmd();
 }
 
-export function buildMobileProgressPayload({ project, quote, contract, doc }) {
+export async function loadMobileProgressMap(convexClient, api) {
+  try {
+    const row = await convexClient.query(api.settings.getSetting, {
+      key: MOBILE_PROGRESS_STATE_KEY,
+    });
+    if (row && row.value) {
+      const parsed = JSON.parse(row.value);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        return parsed;
+      }
+    }
+  } catch (err) {
+    console.warn("[econtractHelper] loadMobileProgressMap fallback:", err?.message || err);
+  }
+  return {};
+}
+
+export async function saveMobileProgressStep(convexClient, api, projectId, stepIndex, existingMap = null) {
+  const pid = String(Number(projectId || 0));
+  if (!pid || pid === "0" || stepIndex === null || stepIndex === undefined) return;
+  const map = existingMap && typeof existingMap === "object" ? { ...existingMap } : await loadMobileProgressMap(convexClient, api);
+  if (map[pid] === stepIndex) return;
+  map[pid] = stepIndex;
+  await convexClient.mutation(api.settings.setSetting, {
+    key: MOBILE_PROGRESS_STATE_KEY,
+    value: JSON.stringify(map),
+  });
+}
+
+export function resolveMatchedMobileStepIndex({
+  projectStatus = "",
+  contractStatus = "",
+  docStatus = "",
+  hasDoc = false,
+  scheduledDate = "",
+}) {
+  const pSt = String(projectStatus || "").trim();
+  const cSt = String(contractStatus || "").trim().toLowerCase();
+  const dSt = String(docStatus || "").trim().toLowerCase();
+
+  const isSigned =
+    cSt === "signed" ||
+    cSt === "completed" ||
+    dSt === "signed" ||
+    dSt === "completed" ||
+    pSt === "시공예정" ||
+    pSt === "계약완료";
+  const isCompleted =
+    pSt === "시공완료" ||
+    cSt === "completed" ||
+    dSt === "completed" ||
+    (isSigned && isScheduledDatePassed(scheduledDate));
+
+  if (isCompleted) return 5;
+  if (isSigned) return 4;
+  if (
+    (hasDoc && dSt !== "cancelled") ||
+    cSt === "pending" ||
+    pSt === "전자계약 발송"
+  ) {
+    return 3;
+  }
+  if (["최종견적", "최종견적 생성함"].includes(pSt)) return 2;
+  if (["실측예정", "실측진행", "실측완료", "실측"].includes(pSt)) return 1;
+  if (["가견적", "가견적 생성함", "견적링크 등록", "견적안내"].includes(pSt)) return 0;
+  return null;
+}
+
+export async function syncMobileProgressFromStatus(convexClient, api, projectId, nextStatus, prevStatus = "") {
+  const pid = String(Number(projectId || 0));
+  if (!pid || pid === "0") return;
+  const nextMatched = resolveMatchedMobileStepIndex({ projectStatus: nextStatus });
+  const prevMatched = prevStatus ? resolveMatchedMobileStepIndex({ projectStatus: prevStatus }) : null;
+  if (nextMatched !== null) {
+    await saveMobileProgressStep(convexClient, api, pid, nextMatched);
+  } else if (prevMatched !== null) {
+    const map = await loadMobileProgressMap(convexClient, api);
+    if (map[pid] === undefined || map[pid] === null) {
+      await saveMobileProgressStep(convexClient, api, pid, prevMatched, map);
+    }
+  }
+}
+
+export function buildMobileProgressPayload({ project, quote, contract, doc, persistedStepIndex = null }) {
   const projectStatus = String(project?.status || "").trim();
   const quoteType = String(quote?.quoteType || quote?.quote_type || "가견적").trim();
   const contractStatus = String(contract?.status || "").trim().toLowerCase();
   const docStatus = String(doc?.status || "").trim().toLowerCase();
   const scheduledDate = doc?.scheduledDate || "";
 
-  const isSigned =
-    contractStatus === "signed" ||
-    contractStatus === "completed" ||
-    docStatus === "signed" ||
-    docStatus === "completed" ||
-    projectStatus === "시공예정" ||
-    projectStatus === "계약완료";
-  const isCompleted =
-    projectStatus === "시공완료" ||
-    contractStatus === "completed" ||
-    docStatus === "completed" ||
-    (isSigned && isScheduledDatePassed(scheduledDate));
-  const isContractPending =
-    !isCompleted &&
-    !isSigned &&
-    ((Boolean(doc) && docStatus !== "cancelled") ||
-      contractStatus === "pending" ||
-      projectStatus === "전자계약 발송");
-  const isFinalQuote =
-    isCompleted ||
-    isSigned ||
-    isContractPending ||
-    quoteType === "최종견적" ||
-    ["최종견적", "최종견적 생성함", "계약진행"].includes(projectStatus);
-  const isMeasuring =
-    isFinalQuote ||
-    ["실측예정", "실측진행", "실측완료", "실측"].includes(projectStatus);
+  const matchedStepIndex = resolveMatchedMobileStepIndex({
+    projectStatus,
+    contractStatus,
+    docStatus,
+    hasDoc: Boolean(doc),
+    scheduledDate,
+  });
 
-  let currentStepIndex = 0;
+  const currentStepIndex =
+    matchedStepIndex !== null
+      ? matchedStepIndex
+      : persistedStepIndex !== null && persistedStepIndex !== undefined && Number.isFinite(Number(persistedStepIndex))
+      ? Number(persistedStepIndex)
+      : quoteType === "최종견적"
+      ? 2
+      : 0;
+
   let currentLabel = "가견적";
   let description = "가견적이 발행되었습니다. 방문 실측 일정 조율 후 최종 견적이 확정됩니다.";
 
-  if (isCompleted) {
-    currentStepIndex = 5;
+  if (currentStepIndex === 5) {
     currentLabel = "시공완료";
     description = "창호 시공이 완료되었습니다. KCC홈씨씨 품질보증 기준이 적용됩니다.";
-  } else if (isSigned) {
-    currentStepIndex = 4;
+  } else if (currentStepIndex === 4) {
     currentLabel = "시공예정";
     description = scheduledDate
       ? `전자계약 체결이 완료되었습니다. (시공예정일: ${scheduledDate})`
       : "전자계약 체결이 완료되어 맞춤 제작 및 시공 일정이 진행 중입니다.";
-  } else if (isContractPending) {
-    currentStepIndex = 3;
+  } else if (currentStepIndex === 3) {
     currentLabel = "전자계약 발송";
     description = "시공 전자계약서가 발송되었습니다. 내용 확인 후 전자서명을 진행해 주세요.";
-  } else if (isFinalQuote) {
-    currentStepIndex = 2;
+  } else if (currentStepIndex === 2) {
     currentLabel = "최종견적";
     description = "방문 실측을 반영한 최종 견적이 생성되었습니다.";
-  } else if (isMeasuring) {
-    currentStepIndex = 1;
+  } else if (currentStepIndex === 1) {
     currentLabel = "실측진행";
     description = "담당자가 방문 실측 및 현장 확인을 진행하고 있습니다.";
   }
@@ -458,10 +525,11 @@ export async function attachMobileProgressAndContract(convexClient, api, bundle,
   if (!bundle?.project || !safeQuote) return safeQuote;
   try {
     const projectId = Number(bundle.project.projectId);
-    const [contractsRes, templates, docsMap] = await Promise.all([
+    const [contractsRes, templates, docsMap, progressMap] = await Promise.all([
       convexClient.query(api.crm.listContracts, {}),
       loadEcontractTemplates(convexClient, api),
       loadEcontractDocs(convexClient, api),
+      loadMobileProgressMap(convexClient, api),
     ]);
     const projectContracts = (contractsRes?.contracts || [])
       .filter((c) => Number(c.projectId) === projectId && c.status !== "cancelled")
@@ -496,11 +564,24 @@ export async function attachMobileProgressAndContract(convexClient, api, bundle,
       }
     }
 
+    const persistedStep = progressMap?.[String(projectId)] ?? null;
+    const matchedStep = resolveMatchedMobileStepIndex({
+      projectStatus: bundle.project.status,
+      contractStatus: activeContract?.status,
+      docStatus: activeDoc?.status,
+      hasDoc: Boolean(activeDoc),
+      scheduledDate: activeDoc?.scheduledDate || "",
+    });
+    if (matchedStep !== null && matchedStep !== persistedStep) {
+      saveMobileProgressStep(convexClient, api, projectId, matchedStep, progressMap).catch(() => {});
+    }
+
     safeQuote.progress = buildMobileProgressPayload({
       project: bundle.project,
       quote: bundle.quote,
       contract: activeContract,
       doc: activeDoc,
+      persistedStepIndex: persistedStep,
     });
     safeQuote.econtract = buildMobileContractPayload({
       project: bundle.project,

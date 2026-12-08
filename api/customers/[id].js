@@ -7,6 +7,7 @@ import {
 } from "../_lib/authHelper.js";
 import { isPartnerAllowed, formatKstDateSlice, formatShortKst, resolveProjectAttribution, summarizeProjectNotes } from "../_lib/crmHelper.js";
 import { notifyCustomerStatusQuoteRequest, notifyQuoteLinkRegistered } from "../_lib/discordHelper.js";
+import { syncMobileProgressFromStatus } from "../_lib/econtractHelper.js";
 
 export default async function handler(req, res) {
   setCors(res);
@@ -179,6 +180,13 @@ export default async function handler(req, res) {
       const proj = result.project || {};
       const actorName = auth.user.name || "관리자";
       if (result.statusChanged) {
+        await syncMobileProgressFromStatus(
+          convexClient,
+          api,
+          projectId,
+          result.status,
+          result.previousStatus
+        ).catch(() => {});
         const normalizedStatus = String(result.status || "").replace(/\s+/g, "");
         if (normalizedStatus === "계약진행") {
           try {

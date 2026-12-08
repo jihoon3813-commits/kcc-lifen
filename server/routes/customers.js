@@ -3,6 +3,7 @@ import { convexClient, api } from '../convex.js';
 import { requireAuth, checkPartnerAccess } from '../middleware/auth.js';
 import { parseQuoteInquiry, resolveProjectAttribution, summarizeProjectNotes } from '../../api/_lib/crmHelper.js';
 import { notifyCustomerStatusQuoteRequest, notifyNewCustomer, notifyQuoteLinkRegistered } from '../../api/_lib/discordHelper.js';
+import { syncMobileProgressFromStatus } from '../../api/_lib/econtractHelper.js';
 import { sendCustomerReceiptNotification } from '../utils/messagingService.js';
 import { db } from '../db/index.js';
 
@@ -442,6 +443,13 @@ router.patch('/:id', requireAuth, checkPartnerAccess, async (req, res) => {
     const proj = result.project || {};
     const actorName = req.user?.name || '관리자';
     if (result.statusChanged) {
+      await syncMobileProgressFromStatus(
+        convexClient,
+        api,
+        projectId,
+        result.status,
+        result.previousStatus
+      ).catch(() => {});
       const normalizedStatus = String(result.status || '').replace(/\s+/g, '');
       const quoteReqEvent =
         normalizedStatus === '가견적요청'
