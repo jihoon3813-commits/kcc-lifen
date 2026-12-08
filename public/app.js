@@ -11527,6 +11527,14 @@ case'delete-selected':{
     }
     const cidSet = new Set(targetIds);
     const targetContracts = (db.contracts || []).filter(k => cidSet.has(Number(k.cid)) && (contractTab !== 'cash' || isCashContract(k)));
+    for (const cidNum of cidSet) {
+      if (!targetContracts.some(k => Number(k.cid) === cidNum)) {
+        const cObj = findC(cidNum);
+        if (cObj && cObj.status === '계약진행') {
+          targetContracts.push({ id: `AUTO-${cidNum}`, cid: cidNum });
+        }
+      }
+    }
     if (!targetContracts.length) {
       toast('선택한 고객의 삭제할 계약 내역이 없습니다.');
       break;

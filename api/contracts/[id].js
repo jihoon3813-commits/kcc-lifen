@@ -662,6 +662,20 @@ export default async function handler(req, res) {
           : o
       );
       await savePaymentLedger(ledger);
+      if (proj && proj.status === "계약진행") {
+        const otherContracts = (data.contracts || []).filter(
+          (c) => Number(c.projectId) === Number(target.projectId) && c.contractNo !== target.contractNo
+        );
+        if (!otherContracts.length) {
+          await convexClient
+            .mutation(api.crm.updateProject, {
+              projectId: target.projectId,
+              status: "최종견적",
+              userName: auth.user.name || "관리자",
+            })
+            .catch(() => {});
+        }
+      }
       return res.status(200).json({ deleted: true, message: "계약이 삭제되었습니다. (복구 보관함에 백업됨)" });
     }
 
