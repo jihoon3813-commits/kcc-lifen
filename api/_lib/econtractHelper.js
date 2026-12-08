@@ -310,6 +310,10 @@ export async function saveMobileProgressStep(convexClient, api, projectId, stepI
   });
 }
 
+export function isCancelledProjectStatus(status = "") {
+  return String(status || "").includes("취소");
+}
+
 export function resolveMatchedMobileStepIndex({
   projectStatus = "",
   contractStatus = "",
@@ -318,6 +322,7 @@ export function resolveMatchedMobileStepIndex({
   scheduledDate = "",
 }) {
   const pSt = String(projectStatus || "").trim();
+  if (isCancelledProjectStatus(pSt)) return null;
   const cSt = String(contractStatus || "").trim().toLowerCase();
   const dSt = String(docStatus || "").trim().toLowerCase();
 
@@ -388,10 +393,14 @@ export function buildMobileProgressPayload({ project, quote, contract, doc, pers
       ? 2
       : 0;
 
+  const isCancelled = isCancelledProjectStatus(projectStatus);
   let currentLabel = "가견적";
   let description = "가견적이 발행되었습니다. 방문 실측 일정 조율 후 최종 견적이 확정됩니다.";
 
-  if (currentStepIndex === 5) {
+  if (isCancelled) {
+    currentLabel = "취소";
+    description = "해당 견적·계약 진행이 취소되었습니다. 재진행이나 문의가 필요하시면 담당자에게 연락해 주세요.";
+  } else if (currentStepIndex === 5) {
     currentLabel = "시공완료";
     description = "창호 시공이 완료되었습니다. KCC홈씨씨 품질보증 기준이 적용됩니다.";
   } else if (currentStepIndex === 4) {
@@ -427,6 +436,7 @@ export function buildMobileProgressPayload({ project, quote, contract, doc, pers
   return {
     currentStepIndex,
     currentLabel,
+    isCancelled,
     projectStatus: projectStatus || quoteType,
     description,
     steps,

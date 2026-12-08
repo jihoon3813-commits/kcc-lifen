@@ -1403,9 +1403,16 @@ function renderProgressAndContract(q) {
   const progress = q?.progress;
   if (progCard && progStepper && progress && Array.isArray(progress.steps)) {
     progCard.hidden = false;
-    progPill.textContent = progress.currentLabel || progress.projectStatus || '진행중';
+    progPill.textContent = progress.isCancelled ? '취소' : (progress.currentLabel || progress.projectStatus || '진행중');
     progPill.className = 'progress-current-pill';
-    if (q?.econtract?.isPending) {
+    progPill.style.background = '';
+    progPill.style.color = '';
+    progPill.style.borderColor = '';
+    if (progress.isCancelled) {
+      progPill.style.background = '#fee2e2';
+      progPill.style.color = '#b91c1c';
+      progPill.style.borderColor = '#fecaca';
+    } else if (q?.econtract?.isPending) {
       progPill.classList.add('is-action');
     } else if (q?.econtract?.isSigned || progress.currentStepIndex >= 4) {
       progPill.classList.add('is-done');
@@ -1426,12 +1433,20 @@ function renderProgressAndContract(q) {
     // Also reflect progress status in hero badge when contract is pending/signed
     const heroBadge = document.getElementById('hero-badge');
     if (heroBadge && progress.currentLabel) {
-      if (progress.currentStepIndex >= 5) {
-        heroBadge.textContent = '시공완료';
-      } else if (q?.econtract?.isPending || progress.currentStepIndex === 3) {
-        heroBadge.textContent = '전자계약 발송';
-      } else if (q?.econtract?.isSigned || progress.currentStepIndex === 4) {
-        heroBadge.textContent = '시공예정';
+      if (progress.isCancelled) {
+        heroBadge.textContent = '취소';
+        heroBadge.style.background = '#fee2e2';
+        heroBadge.style.color = '#b91c1c';
+      } else {
+        heroBadge.style.background = '';
+        heroBadge.style.color = '';
+        if (progress.currentStepIndex >= 5) {
+          heroBadge.textContent = '시공완료';
+        } else if (q?.econtract?.isPending || progress.currentStepIndex === 3) {
+          heroBadge.textContent = '전자계약 발송';
+        } else if (q?.econtract?.isSigned || progress.currentStepIndex === 4) {
+          heroBadge.textContent = '시공예정';
+        }
       }
     }
   } else if (progCard) {
