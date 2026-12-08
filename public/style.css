@@ -4524,7 +4524,7 @@ tr.quote-inquiry-detail-row > td {
   align-items: center;
   justify-content: center;
   gap: 3px;
-  padding: 11px 8px;
+  padding: 11px 6px;
   border-radius: 10px;
   border: 1.5px solid #cbd5e1;
   background: #ffffff;
@@ -4538,7 +4538,9 @@ tr.quote-inquiry-detail-row > td {
   font-weight: 800;
 }
 .pay-cat-btn small {
-  font-size: 11px;
+  font-size: 10.5px;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
   color: #64748b;
 }
 .pay-cat-btn:hover {
