@@ -284,28 +284,33 @@ export function buildMobileProgressPayload({ project, quote, contract, doc }) {
   const projectStatus = String(project?.status || "").trim();
   const quoteType = String(quote?.quoteType || quote?.quote_type || "가견적").trim();
   const contractStatus = String(contract?.status || "").trim().toLowerCase();
+  const docStatus = String(doc?.status || "").trim().toLowerCase();
   const scheduledDate = doc?.scheduledDate || "";
 
   const isSigned =
     contractStatus === "signed" ||
     contractStatus === "completed" ||
+    docStatus === "signed" ||
+    docStatus === "completed" ||
     projectStatus === "시공예정" ||
-    projectStatus === "계약완료" ||
-    projectStatus === "계약진행";
+    projectStatus === "계약완료";
   const isCompleted =
     projectStatus === "시공완료" ||
     contractStatus === "completed" ||
+    docStatus === "completed" ||
     (isSigned && isScheduledDatePassed(scheduledDate));
   const isContractPending =
     !isCompleted &&
     !isSigned &&
-    (contractStatus === "pending" || projectStatus === "전자계약 발송");
+    ((Boolean(doc) && docStatus !== "cancelled") ||
+      contractStatus === "pending" ||
+      projectStatus === "전자계약 발송");
   const isFinalQuote =
     isCompleted ||
     isSigned ||
     isContractPending ||
     quoteType === "최종견적" ||
-    ["최종견적", "최종견적 생성함"].includes(projectStatus);
+    ["최종견적", "최종견적 생성함", "계약진행"].includes(projectStatus);
   const isMeasuring =
     isFinalQuote ||
     ["실측예정", "실측진행", "실측완료", "실측"].includes(projectStatus);
