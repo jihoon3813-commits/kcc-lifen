@@ -220,6 +220,8 @@ export function normalizeMessagingConfig(raw = {}, env = process.env) {
     customerReceiptKakaoEnabled: Boolean(safeRaw.customerReceiptKakaoEnabled),
     kakaoTemplateNameReceipt: String(safeRaw.kakaoTemplateNameReceipt || '').trim(),
     msgTemplateCustomerReceipt: String(safeRaw.msgTemplateCustomerReceipt || '').trim(),
+    econtractAutoSmsEnabled: Boolean(safeRaw.econtractAutoSmsEnabled),
+    msgTemplateEcontract: String(safeRaw.msgTemplateEcontract || '').trim(),
   };
 }
 
@@ -314,6 +316,8 @@ export function sanitizeMessagingConfigForClient(cfg) {
     customerReceiptKakaoEnabled: Boolean(cfg.customerReceiptKakaoEnabled),
     kakaoTemplateNameReceipt: cfg.kakaoTemplateNameReceipt || '',
     msgTemplateCustomerReceipt: cfg.msgTemplateCustomerReceipt || '',
+    econtractAutoSmsEnabled: Boolean(cfg.econtractAutoSmsEnabled),
+    msgTemplateEcontract: cfg.msgTemplateEcontract || '',
     status,
   };
 }
@@ -386,6 +390,14 @@ export function mergeMessagingConfigUpdate(existingRaw = {}, incoming = {}) {
       incoming.msgTemplateCustomerReceipt !== undefined
         ? String(incoming.msgTemplateCustomerReceipt).trim()
         : String(prev.msgTemplateCustomerReceipt || '').trim(),
+    econtractAutoSmsEnabled:
+      incoming.econtractAutoSmsEnabled !== undefined
+        ? Boolean(incoming.econtractAutoSmsEnabled)
+        : Boolean(prev.econtractAutoSmsEnabled),
+    msgTemplateEcontract:
+      incoming.msgTemplateEcontract !== undefined
+        ? String(incoming.msgTemplateEcontract).trim()
+        : String(prev.msgTemplateEcontract || '').trim(),
   };
 
   const keepSecret = (incomingVal, prevVal) => {

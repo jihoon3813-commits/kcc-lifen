@@ -6,6 +6,7 @@ import {
   formatBundleSafeQuote,
   resolveCustomerViewer,
 } from "../../../_lib/publicQuoteHelper.js";
+import { attachMobileProgressAndContract } from "../../../_lib/econtractHelper.js";
 
 export default async function handler(req, res) {
   setCors(res);
@@ -34,7 +35,12 @@ export default async function handler(req, res) {
       return res.status(401).json({ authenticated: false, reason: "token_mismatch" });
     }
 
-    const safeQuote = formatBundleSafeQuote(bundle);
+    const safeQuote = await attachMobileProgressAndContract(
+      convexClient,
+      api,
+      bundle,
+      formatBundleSafeQuote(bundle)
+    );
     res.setHeader("Cache-Control", "no-store");
     return res.json({
       authenticated: true,

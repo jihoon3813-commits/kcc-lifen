@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120">
+  <rect x="6" y="6" width="108" height="108" rx="8" fill="none" stroke="#c81e1e" stroke-width="5.5"/>
+  <rect x="13" y="13" width="94" height="94" rx="4" fill="none" stroke="#c81e1e" stroke-width="1.5" stroke-opacity="0.55"/>
+  <text x="86" y="34" text-anchor="middle" font-family="'Malgun Gothic','Apple SD Gothic Neo','Noto Sans KR',serif" font-size="21" font-weight="900" fill="#c81e1e">주</text>
+  <text x="86" y="62" text-anchor="middle" font-family="'Malgun Gothic','Apple SD Gothic Neo','Noto Sans KR',serif" font-size="21" font-weight="900" fill="#c81e1e">라</text>
+  <text x="86" y="90" text-anchor="middle" font-family="'Malgun Gothic','Apple SD Gothic Neo','Noto Sans KR',serif" font-size="21" font-weight="900" fill="#c81e1e">이</text>
+  <text x="60" y="34" text-anchor="middle" font-family="'Malgun Gothic','Apple SD Gothic Neo','Noto Sans KR',serif" font-size="21" font-weight="900" fill="#c81e1e">프</text>
+  <text x="60" y="62" text-anchor="middle" font-family="'Malgun Gothic','Apple SD Gothic Neo','Noto Sans KR',serif" font-size="21" font-weight="900" fill="#c81e1e">앤</text>
+  <text x="60" y="90" text-anchor="middle" font-family="'Malgun Gothic','Apple SD Gothic Neo','Noto Sans KR',serif" font-size="21" font-weight="900" fill="#c81e1e">조</text>
+  <text x="34" y="34" text-anchor="middle" font-family="'Malgun Gothic','Apple SD Gothic Neo','Noto Sans KR',serif" font-size="21" font-weight="900" fill="#c81e1e">이</text>
+  <text x="34" y="62" text-anchor="middle" font-family="'Malgun Gothic','Apple SD Gothic Neo','Noto Sans KR',serif" font-size="21" font-weight="900" fill="#c81e1e">대</text>
+  <text x="34" y="90" text-anchor="middle" font-family="'Malgun Gothic','Apple SD Gothic Neo','Noto Sans KR',serif" font-size="21" font-weight="900" fill="#c81e1e">인</text>
+</svg>

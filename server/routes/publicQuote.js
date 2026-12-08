@@ -12,6 +12,7 @@ import {
 } from '../utils/rentalSecurity.js';
 import { notifyNewQuoteInquiry } from '../../api/_lib/discordHelper.js';
 import { formatBundleSafeQuote } from '../../api/_lib/publicQuoteHelper.js';
+import { attachMobileProgressAndContract } from '../../api/_lib/econtractHelper.js';
 
 const router = express.Router();
 
@@ -68,7 +69,12 @@ router.get('/session/current', async (req, res) => {
         if (reqToken && bundle.quote.accessToken !== reqToken) {
           return res.status(401).json({ authenticated: false, reason: 'token_mismatch' });
         }
-        const safeQuote = formatBundleSafeQuote(bundle);
+        const safeQuote = await attachMobileProgressAndContract(
+          convexClient,
+          api,
+          bundle,
+          formatBundleSafeQuote(bundle)
+        );
         res.setHeader('Cache-Control', 'no-store');
         return res.json({
           authenticated: true,
@@ -164,7 +170,12 @@ router.post('/session/switch', async (req, res) => {
         { expiresIn: '6h' }
       );
       issueCustomerSessionCookie(res, req, newViewerToken);
-      const safeQuote = formatBundleSafeQuote(targetBundle);
+      const safeQuote = await attachMobileProgressAndContract(
+        convexClient,
+        api,
+        targetBundle,
+        formatBundleSafeQuote(targetBundle)
+      );
       res.setHeader('Cache-Control', 'no-store');
       return res.json({
         verified: true,
@@ -317,7 +328,12 @@ router.post('/login', async (req, res) => {
         config.jwtSecret,
         { expiresIn: '6h' }
       );
-      const safeQuote = formatBundleSafeQuote(bundle);
+      const safeQuote = await attachMobileProgressAndContract(
+        convexClient,
+        api,
+        bundle,
+        formatBundleSafeQuote(bundle)
+      );
       issueCustomerSessionCookie(res, req, viewerToken);
       res.setHeader('Cache-Control', 'no-store');
       return res.json({

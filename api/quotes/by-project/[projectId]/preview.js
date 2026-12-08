@@ -5,6 +5,7 @@ import {
   authenticateRequest,
 } from "../../../_lib/authHelper.js";
 import { getProjectQuotePreviewFromConvex } from "../../../../server/utils/quoteService.js";
+import { attachMobileProgressAndContract } from "../../../_lib/econtractHelper.js";
 import {
   getMessagingChannelStatus,
   resolveMessagingConfig,
@@ -46,6 +47,12 @@ export default async function handler(req, res) {
       messagingLive: messagingStatus.live,
       messagingStatus,
     });
+    if (result.status === 200 && result.data?.quote) {
+      const bundle = await convexClient.query(api.quotes.getPreviewByProject, { projectId });
+      if (bundle) {
+        await attachMobileProgressAndContract(convexClient, api, bundle, result.data.quote);
+      }
+    }
     return res.status(result.status).json(result.data);
   } catch (err) {
     console.error("[Vercel Convex] GET /api/quotes/by-project/[projectId]/preview error:", err);

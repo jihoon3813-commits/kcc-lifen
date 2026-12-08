@@ -14,6 +14,7 @@ import {
   getProjectQuotePreviewFromConvex,
   sendProjectQuoteViaConvex
 } from '../utils/quoteService.js';
+import { attachMobileProgressAndContract } from '../../api/_lib/econtractHelper.js';
 import {
   getMessagingChannelStatus,
   resolveMessagingConfig
@@ -170,6 +171,12 @@ router.get('/by-project/:projectId/preview', requireAuth, checkPartnerAccess, as
       messagingLive: messagingStatus.live,
       messagingStatus
     });
+    if (result.status === 200 && result.data?.quote) {
+      const bundle = await convexClient.query(api.quotes.getPreviewByProject, { projectId });
+      if (bundle) {
+        await attachMobileProgressAndContract(convexClient, api, bundle, result.data.quote);
+      }
+    }
     res.status(result.status).json(result.data);
   } catch (err) {
     console.error('[Convex] GET /api/quotes/by-project/:projectId/preview error:', err);

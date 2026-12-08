@@ -1181,3 +1181,622 @@
     font-size: 9.5px;
   }
 }
+
+/* --------------------------------------------------------------------------
+ * Progress Stepper & Electronic Contract UI
+ * -------------------------------------------------------------------------- */
+.progress-card {
+  background: #ffffff;
+  border: 1px solid #e6e8e2;
+  border-radius: 16px;
+  padding: 14px 16px 13px;
+  margin-bottom: 12px;
+  box-shadow: 0 4px 14px rgba(17, 27, 42, 0.04);
+}
+.progress-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 11px;
+}
+.progress-kicker {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #6b7280;
+}
+.progress-current-pill {
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+.progress-current-pill.is-action {
+  background: #fff3eb;
+  color: #d95d16;
+}
+.progress-current-pill.is-done {
+  background: #ecfdf5;
+  color: #047857;
+}
+.progress-stepper {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 2px;
+  position: relative;
+}
+.progress-step {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  position: relative;
+}
+.progress-step::before {
+  content: "";
+  position: absolute;
+  top: 11px;
+  left: -50%;
+  width: 100%;
+  height: 2px;
+  background: #e5e7eb;
+  z-index: 0;
+}
+.progress-step:first-child::before {
+  display: none;
+}
+.progress-step.is-done::before,
+.progress-step.is-active::before {
+  background: #17243c;
+}
+.progress-step-dot {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: #f3f4f6;
+  border: 2px solid #d1d5db;
+  color: #9ca3af;
+  font-size: 10px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  position: relative;
+  z-index: 1;
+}
+.progress-step.is-done .progress-step-dot {
+  background: #17243c;
+  border-color: #17243c;
+  color: #ffffff;
+}
+.progress-step.is-active .progress-step-dot {
+  background: #e96c23;
+  border-color: #e96c23;
+  color: #ffffff;
+  box-shadow: 0 0 0 4px rgba(233, 108, 35, 0.18);
+}
+.progress-step-label {
+  margin-top: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #9ca3af;
+  line-height: 1.2;
+  word-break: keep-all;
+}
+.progress-step.is-done .progress-step-label {
+  color: #374151;
+}
+.progress-step.is-active .progress-step-label {
+  color: #111827;
+  font-weight: 800;
+}
+.progress-desc {
+  margin: 10px 0 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: #4b5563;
+  background: #f8faf9;
+  padding: 8px 10px;
+  border-radius: 9px;
+}
+
+.contract-action-banner {
+  border-radius: 16px;
+  padding: 15px 16px;
+  margin-bottom: 12px;
+  border: 1.5px solid #f5b994;
+  background: linear-gradient(135deg, #fff7f1 0%, #ffffff 100%);
+  box-shadow: 0 8px 20px rgba(233, 108, 35, 0.08);
+}
+.contract-action-banner.is-signed {
+  border-color: #a7f3d0;
+  background: linear-gradient(135deg, #ecfdf5 0%, #ffffff 100%);
+  box-shadow: 0 6px 16px rgba(5, 150, 105, 0.06);
+}
+.cab-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.cab-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #e96c23;
+  color: #ffffff;
+}
+.contract-action-banner.is-signed .cab-badge {
+  background: #059669;
+}
+.cab-no {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #6b7280;
+}
+.contract-action-banner h3 {
+  margin: 0 0 4px;
+  font-size: 16px;
+  font-weight: 800;
+  color: #111827;
+}
+.contract-action-banner p {
+  margin: 0 0 12px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: #4b5563;
+}
+.cab-btn {
+  width: 100%;
+  border: 0;
+  border-radius: 12px;
+  padding: 12px 14px;
+  background: #e96c23;
+  color: #ffffff;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.contract-action-banner.is-signed .cab-btn {
+  background: #17243c;
+}
+.cab-btn svg {
+  width: 16px;
+  height: 16px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 2;
+}
+
+.nav-alert-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #e96c23;
+  margin-left: 4px;
+  vertical-align: super;
+}
+
+.contract-sec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.contract-status-chip {
+  font-size: 12px;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #fff3eb;
+  color: #d95d16;
+  white-space: nowrap;
+}
+.contract-status-chip.is-signed {
+  background: #ecfdf5;
+  color: #047857;
+}
+.contract-summary-card {
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 14px;
+  padding: 14px 16px;
+  margin-bottom: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.cs-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13.5px;
+}
+.cs-row span {
+  color: #6b7280;
+}
+.cs-row strong {
+  color: #111827;
+  text-align: right;
+}
+
+.bottom-bar button.is-contract-cta {
+  background: #e96c23 !important;
+  color: #ffffff !important;
+}
+
+/* Contract Modal */
+#contract-dialog {
+  max-width: 560px;
+  width: calc(100% - 20px);
+}
+.cd-meta-strip {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 10px 12px;
+  margin: 12px 0;
+}
+.cd-meta-strip div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.cd-meta-strip span {
+  font-size: 11px;
+  color: #64748b;
+}
+.cd-meta-strip strong {
+  font-size: 12.5px;
+  color: #0f172a;
+}
+.cd-doc-box {
+  max-height: 230px;
+  overflow-y: auto;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 14px;
+  background: #ffffff;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: #334155;
+  margin-bottom: 14px;
+}
+.cd-doc-box h4 {
+  margin: 12px 0 6px;
+  font-size: 13.5px;
+  color: #0f172a;
+}
+.cd-doc-box h4:first-child {
+  margin-top: 0;
+}
+.cd-doc-box ul {
+  margin: 4px 0 8px;
+  padding-left: 18px;
+}
+.cd-agree-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 11px 12px;
+  background: #fff7f1;
+  border: 1px solid #fed7aa;
+  border-radius: 10px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: #1f2937;
+  margin-bottom: 12px;
+  cursor: pointer;
+}
+.cd-agree-row input {
+  margin-top: 2px;
+  width: 17px;
+  height: 17px;
+  accent-color: #e96c23;
+  flex-shrink: 0;
+}
+.cd-field {
+  margin-bottom: 12px;
+}
+.cd-field label {
+  display: block;
+  font-size: 12px;
+  font-weight: 700;
+  color: #374151;
+  margin-bottom: 6px;
+}
+.cd-field input {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid #d1d5db;
+  border-radius: 10px;
+  padding: 10px 12px;
+  font: inherit;
+  font-size: 14px;
+}
+.cd-sign-pad-wrap {
+  margin-bottom: 14px;
+}
+.cd-sign-pad-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #374151;
+}
+.cd-canvas-box {
+  position: relative;
+  border: 1.5px dashed #cbd5e1;
+  border-radius: 12px;
+  background: #f8fafc;
+  overflow: hidden;
+  touch-action: none;
+}
+.cd-canvas-box canvas {
+  display: block;
+  width: 100%;
+  height: 150px;
+  cursor: crosshair;
+}
+.cd-canvas-placeholder {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 12.5px;
+  color: #94a3b8;
+  pointer-events: none;
+}
+.cd-signed-badge {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  border-radius: 12px;
+  padding: 12px;
+  margin-bottom: 12px;
+  color: #065f46;
+}
+.cd-signed-badge svg {
+  width: 22px;
+  height: 22px;
+  stroke: #059669;
+  fill: none;
+  stroke-width: 2.5;
+  flex-shrink: 0;
+}
+.cd-signed-badge strong {
+  display: block;
+  font-size: 14px;
+}
+.cd-signed-badge span {
+  font-size: 12px;
+}
+.cd-signed-sig-box {
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  padding: 10px 12px;
+  background: #f9fafb;
+  margin-bottom: 12px;
+}
+.cd-signed-sig-box span {
+  display: block;
+  font-size: 11.5px;
+  color: #6b7280;
+  margin-bottom: 6px;
+}
+.cd-signed-sig-box img {
+  max-height: 90px;
+  display: block;
+  margin: 0 auto;
+}
+.cd-signed-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+@media (max-width: 480px) {
+  .cd-meta-strip {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+  .progress-step-label {
+    font-size: 9.5px;
+  }
+}
+
+/* Mobile FTC Standard Contract Body Styling */
+.ftc-mobile-header {
+  text-align: center;
+  padding-bottom: 12px;
+  margin-bottom: 12px;
+  border-bottom: 1.5px solid #e2e8f0;
+}
+.ftc-logo-img {
+  height: 36px;
+  width: auto;
+  display: inline-block;
+  margin-bottom: 6px;
+}
+.ftc-std-badge {
+  font-size: 11px;
+  font-weight: 700;
+  color: #475569;
+  margin-bottom: 4px;
+}
+.ftc-mobile-header h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 800;
+  color: #0f172a;
+}
+.ftc-notice-box {
+  margin: 12px 0;
+  padding: 10px 12px;
+  border: 1.5px solid #334155;
+  border-radius: 8px;
+  background: #f8fafc;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #1e293b;
+}
+.ftc-parties-box {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px dashed #cbd5e1;
+}
+.ftc-party {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 12px;
+  line-height: 1.55;
+  color: #334155;
+}
+.ftc-party b {
+  display: block;
+  color: #0f172a;
+  margin-bottom: 4px;
+}
+.ftc-ceo-seal-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+}
+.ftc-inline-seal {
+  width: 38px;
+  height: 38px;
+  object-fit: contain;
+}
+
+/* Enhanced Luxury Mobile Contract UI */
+.cd-brand-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-right: 34px;
+  margin-bottom: 10px;
+}
+.cd-kcc-logo {
+  height: 24px;
+  width: auto;
+  object-fit: contain;
+}
+.cd-ftc-pill {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #17243c;
+  background: #eff6ff;
+  border: 1px solid #dbeafe;
+  padding: 3px 9px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.cd-doc-box {
+  max-height: 290px;
+  border: 1px solid #dbe2ea;
+  border-radius: 14px;
+  padding: 16px;
+  background: #ffffff;
+  box-shadow: inset 0 1px 4px rgba(15, 23, 42, 0.04);
+}
+.ftc-logo-pair {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.kcc-contract-logo {
+  height: 22px;
+  width: auto;
+  object-fit: contain;
+}
+.ftc-pay-box {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.ftc-pay-line {
+  color: #334155;
+  margin-top: 2px;
+}
+.ftc-pay-guide {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed #cbd5e1;
+  color: #475569;
+  font-size: 11.5px;
+}
+.ftc-pay-guide-title {
+  font-weight: 700;
+  color: #0f172a;
+  margin-bottom: 2px;
+}
+
+/* Mobile E-Contract Dialog Centering & Hidden Scrollbars */
+#contract-dialog {
+  max-width: 540px;
+  width: calc(100% - 24px);
+  margin: auto;
+  box-sizing: border-box;
+  overflow-x: hidden;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+#contract-dialog::-webkit-scrollbar,
+.cd-doc-box::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+.cd-doc-box {
+  overflow-x: hidden;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+@media (max-width: 600px) {
+  #contract-dialog {
+    width: calc(100% - 20px);
+    padding: 18px 16px 22px;
+    margin: auto;
+  }
+  #contract-dialog h2 {
+    font-size: 18px;
+    line-height: 1.35;
+    padding-right: 32px;
+  }
+}

@@ -26,10 +26,12 @@ const DEFAULT_STAGES = [
   { id: 6, name: '실측예정', color: 'green', sort_order: 6 },
   { id: 7, name: '최종견적', color: 'purple', sort_order: 7 },
   { id: 8, name: '최종견적 생성함', color: 'green', sort_order: 8 },
-  { id: 9, name: '계약진행', color: 'green', sort_order: 9 },
-  { id: 10, name: '시공완료', color: 'gray', sort_order: 10 },
-  { id: 11, name: '보류', color: 'gray', sort_order: 11 },
-  { id: 12, name: '견적링크 등록', color: 'green', sort_order: 12 }
+  { id: 9, name: '전자계약 발송', color: 'orange', sort_order: 9 },
+  { id: 10, name: '계약진행', color: 'green', sort_order: 10 },
+  { id: 11, name: '시공예정', color: 'blue', sort_order: 11 },
+  { id: 12, name: '시공완료', color: 'gray', sort_order: 12 },
+  { id: 13, name: '보류', color: 'gray', sort_order: 13 },
+  { id: 14, name: '견적링크 등록', color: 'green', sort_order: 14 }
 ];
 
 const DEFAULT_CONTRACT_STATUSES = [
@@ -55,12 +57,13 @@ const BADGE_COLOR_OPTIONS = [
   ['dark', '진회색', '#1e293b']
 ];
 
-const ALL_MENU_KEYS = ['customers', 'inquiries', 'quotes', 'contracts', 'products', 'partners', 'stats', 'settings'];
+const ALL_MENU_KEYS = ['customers', 'inquiries', 'quotes', 'contracts', 'econtracts', 'products', 'partners', 'stats', 'settings'];
 const MENU_META = {
   customers: { label: '고객관리', icon: 'users', desc: '고객 상담·진행구분·일정 통합 관리' },
   inquiries: { label: '문의관리', icon: 'message', desc: '010-2666-0883 문자 문의 수신·답장 및 고객 대화 관리' },
   quotes: { label: '견적관리', icon: 'file', desc: '원본 견적 분석 및 모바일 견적 발행' },
   contracts: { label: '계약관리', icon: 'contract', desc: '현금·카드·렌탈 계약 및 수납 상태 관리' },
+  econtracts: { label: '전자계약 관리', icon: 'edit', desc: '시공 전자계약서 양식 관리 및 서명 내역 확인' },
   payments: { label: '카드결제', icon: 'credit', desc: '카드 결제링크 발송·자동 수납확인·취소 관리' },
   products: { label: '상품관리', icon: 'box', desc: '상품별 랜딩페이지 및 파트너 전용 링크' },
   partners: { label: '파트너관리', icon: 'building', desc: '영업파트너 조직 및 귀속 성과 관리' },
@@ -89,9 +92,9 @@ function normalizeRoleCodeClient(roleInput) {
 function getDefaultMenusByRole(roleInput) {
   const r = normalizeRoleCodeClient(roleInput);
   if (r === 'hq_admin') return [...ALL_MENU_KEYS];
-  if (r === 'accountant') return ['customers', 'contracts', 'stats'];
+  if (r === 'accountant') return ['customers', 'contracts', 'econtracts', 'stats'];
   if (r === 'partner') return ['customers', 'products', 'stats'];
-  return ['customers', 'quotes', 'contracts', 'products'];
+  return ['customers', 'quotes', 'contracts', 'econtracts', 'products'];
 }
 
 function normalizeUserRecord(raw, idx = 0) {
@@ -127,7 +130,8 @@ function normalizeUserRecord(raw, idx = 0) {
   const finalMenus = ALL_MENU_KEYS.filter(k =>
     validMenus.includes(k) ||
     (username === 'admin' && k === 'settings') ||
-    ((roleCode === 'hq_admin' || username === 'admin') && k === 'inquiries')
+    ((roleCode === 'hq_admin' || username === 'admin') && (k === 'inquiries' || k === 'econtracts')) ||
+    (k === 'econtracts' && validMenus.includes('contracts'))
   );
   return {
     id: raw.id ?? (idx + 1),
@@ -704,7 +708,7 @@ async function syncFromServer() {
         return;
       }
     }
-    const [cRes, pRes, kRes, aRes, prRes, lRes, stRes, csRes, uRes, rRes, fRes, anRes, qpRes, payRes, msgRes] = await Promise.all([
+    const [cRes, pRes, kRes, aRes, prRes, lRes, stRes, csRes, uRes, rRes, fRes, anRes, qpRes, payRes, msgRes, ecRes] = await Promise.all([
       apiFetch('/api/customers'),
       apiFetch('/api/partners'),
       apiFetch('/api/contracts'),
@@ -719,7 +723,8 @@ async function syncFromServer() {
       apiFetch('/api/analytics/overview?period=' + encodeURIComponent(typeof statsPeriod !== 'undefined' ? statsPeriod : '30')),
       apiFetch('/api/settings/quote-phone'),
       apiFetch('/api/payments').catch(() => ({ ok: false })),
-      apiFetch('/api/settings/integrations').catch(() => ({ ok: false }))
+      apiFetch('/api/settings/integrations').catch(() => ({ ok: false })),
+      apiFetch('/api/contracts/econtracts').catch(() => ({ ok: false }))
     ]);
 
     if (cRes.ok) {
@@ -733,6 +738,11 @@ async function syncFromServer() {
     if (kRes.ok) {
       const data = await kRes.json();
       db.contracts = data.contracts;
+    }
+    if (ecRes && ecRes.ok) {
+      const ecData = await ecRes.json().catch(() => ({}));
+      if (Array.isArray(ecData.econtracts)) econtractList = ecData.econtracts;
+      if (Array.isArray(ecData.templates)) econtractTemplates = ecData.templates;
     }
     if (payRes && payRes.ok) {
       const payData = await payRes.json().catch(() => ({}));
@@ -893,6 +903,9 @@ async function syncCustomersRealtime() {
           }
         }
       }
+    }
+    if (page === 'econtracts') {
+      await loadEcontractsData(false);
     }
     if (page === 'contracts' || page === 'payments') {
       const [kRes, payRes] = await Promise.all([
@@ -1286,6 +1299,19 @@ const DEFAULT_CUSTOMER_RECEIPT_TEMPLATE =
   '빠른 상담이 필요하시면 아래 대표번호로 연락 부탁드립니다.\n\n' +
   '■ 대표문의: #{대표번호}\n' +
   '감사합니다.';
+
+const DEFAULT_ECONTRACT_MSG_TEMPLATE =
+  '[KCC홈씨씨] #{고객명} 고객님, 시공 전자계약서가 발행되었습니다.\n\n' +
+  '■ 계약번호: #{계약번호}\n' +
+  '■ 계약방식: #{계약방식}\n' +
+  '■ 총 공사금액: #{계약금액} (부가세 포함)\n' +
+  '■ 시공예정일: #{시공예정일}\n\n' +
+  '아래 링크에서 표준계약서 내용을 확인하시고 간편하게 전자서명을 진행해 주세요.\n' +
+  '(서명 완료 후 법인인감·사업자등록증·법인통장이 첨부된 계약서 PDF를 바로 내려받으실 수 있습니다.)\n\n' +
+  '▼ 전자계약서 확인 및 서명하기\n' +
+  '#{계약링크}\n\n' +
+  '※ 열람 시 고객님 본인 성함(#{고객명})과 휴대폰 번호로 로그인해 주세요.\n' +
+  '■ 대표문의: #{대표번호}';
 
 function renderQuoteMessageTemplate(template, vars = {}) {
   const tpl = String(template || '').trim();
@@ -1717,6 +1743,8 @@ async function openMessagingIntegrationDialog() {
     customerReceiptKakaoEnabled: false,
     kakaoTemplateNameReceipt: '',
     msgTemplateCustomerReceipt: '',
+    econtractAutoSmsEnabled: false,
+    msgTemplateEcontract: '',
     status: null
   };
   try {
@@ -1868,6 +1896,24 @@ async function openMessagingIntegrationDialog() {
         '</div>' +
       '</div>' +
 
+      '<div style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;padding:12px;margin-bottom:14px">' +
+        '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap">' +
+          '<b style="font-size:12.5px;color:#1e3a8a">5. 시공 전자계약서(전자서명) 고객 안내 (문자 · 카톡)</b>' +
+          '<button type="button" class="btn sm soft" data-action="reset-econtract-template">기본 문구 복원</button>' +
+        '</div>' +
+        '<div style="display:flex;gap:14px;flex-wrap:wrap;margin-bottom:10px">' +
+          '<label class="checkline"><input type="checkbox" name="econtractAutoSmsEnabled" ' + (cfg.econtractAutoSmsEnabled ? 'checked' : '') + '> <b>전자계약서 발행 시 고객에게 문자(LMS) 자동 발송</b></label>' +
+        '</div>' +
+        '<div class="notice-text" style="margin:0 0 10px;font-size:11.5px;line-height:1.55">' +
+          '시공 전자계약서 발행 시 고객에게 전자서명 안내 문자를 발송할 때 사용됩니다. ' +
+          '사용 가능한 치환 변수: <code>#{고객명}</code> <code>#{계약번호}</code> <code>#{계약방식}</code> <code>#{계약금액}</code> <code>#{시공예정일}</code> <code>#{계약링크}</code> <code>#{대표번호}</code>' +
+        '</div>' +
+        '<div class="field" style="margin-bottom:0">' +
+          '<label for="msgTemplateEcontract">시공 전자계약서(전자서명) 안내 문구 (수정 가능)</label>' +
+          '<textarea class="input" id="msgTemplateEcontract" name="msgTemplateEcontract" style="min-height:190px;line-height:1.6;font-size:12px">' + esc(cfg.msgTemplateEcontract || DEFAULT_ECONTRACT_MSG_TEMPLATE) + '</textarea>' +
+        '</div>' +
+      '</div>' +
+
       '<div style="background:#f1f5f9;border:1px solid var(--line);border-radius:10px;padding:12px">' +
         '<b style="font-size:12px;display:block;margin-bottom:8px">연동 테스트 발송 (선택)</b>' +
         '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">' +
@@ -1885,7 +1931,38 @@ async function openMessagingIntegrationDialog() {
 let page='customers', navSyncing=false, navSyncSeq=0, customerTab='all', quoteTab='all', contractTab='all', paymentTab='all', paymentQuery='', settingsTab='labels', role='본사 관리자', query='', stageFilter='', productFilter='', partnerFilter='', sourceFilter='', linkFilter='', periodFilter='all', sortOrder='new', productLinkCatFilter='all', productLinkQuery='', selected=new Set(), selectedQuotes=new Set(), expandedQuoteInquiries=new Set(), detailId=null, detailTab='notes', editor=null, statsPeriod='30', restoreFocus=null, quotePreviewId=null;
 let quoteConsultPhone = (()=>{try{return localStorage.getItem('kcc_quote_consult_phone')||'';}catch{return '';}})();
 let quoteConsultManagerName = (()=>{try{return localStorage.getItem('kcc_quote_consult_manager')||'';}catch{return '';}})();
-const menus=[['customers','고객관리','users'],['inquiries','문의관리','message'],['quotes','견적관리','file'],['contracts','계약관리','contract'],['products','상품관리','box'],['partners','파트너관리','building'],['stats','통계관리','chart'],['settings','설정','settings']];
+const menus=[['customers','고객관리','users'],['inquiries','문의관리','message'],['quotes','견적관리','file'],['contracts','계약관리','contract'],['econtracts','전자계약 관리','edit'],['products','상품관리','box'],['partners','파트너관리','building'],['stats','통계관리','chart'],['settings','설정','settings']];
+let econtractTab = 'list';
+let econtractFilter = 'all';
+let econtractList = [];
+let econtractTemplates = [];
+let econtractLoading = false;
+let selectedEcontracts = new Set();
+
+document.addEventListener('change', e => {
+  const t = e.target;
+  if (!(t instanceof HTMLInputElement)) return;
+  if (t.dataset.ecSelect !== undefined) {
+    const no = String(t.dataset.ecSelect || '').trim();
+    if (no) {
+      if (t.checked) selectedEcontracts.add(no);
+      else selectedEcontracts.delete(no);
+      if (page === 'econtracts') render();
+    }
+  } else if (t.dataset.ecSelectAll !== undefined) {
+    const cs = visibleCustomers();
+    const visibleIds = new Set(cs.map(c => Number(c.id)));
+    const shown = (econtractList || []).filter(ec => {
+      if (!visibleIds.has(Number(ec.projectId))) return false;
+      if (econtractFilter === 'pending') return ec.status === 'pending';
+      if (econtractFilter === 'signed') return ec.status === 'signed' || ec.status === 'completed';
+      return true;
+    });
+    if (t.checked) shown.forEach(ec => selectedEcontracts.add(ec.contractNo));
+    else shown.forEach(ec => selectedEcontracts.delete(ec.contractNo));
+    if (page === 'econtracts') render();
+  }
+});
 let inquiryThreads = [];
 let inquiryTotalUnread = 0;
 let inquiryHeartbeat = null;
@@ -2111,7 +2188,7 @@ function render(){
     const pendingPayCount=(db.paymentOrders||[]).filter(o=>o.status==='pending').length;
     const isHqAdmin=activeU.role==='hq_admin';
     const rosterList=(userRoster.length?userRoster:(db.users||[]).map((u,i)=>normalizeUserRecord(u,i))).filter(u=>u.active!==false);
-    $('#app').innerHTML=`<div class="app"><div class="sidebar-backdrop ${mobileNavOpen?'open':''}" data-action="close-nav" aria-hidden="true"></div><aside class="sidebar ${mobileNavOpen?'open':''}" id="app-sidebar" aria-label="전체 좌측 메뉴"><div class="brand"><div class="brand-top"><div class="brand-logo-card" style="background:#ffffff;padding:5px 9px;border-radius:6px;display:inline-flex;align-items:center;box-shadow:0 1px 4px rgba(0,0,0,0.18)"><img src="${ADMIN_LOGO_URL}" alt="KCC 홈씨씨" style="height:22px;width:auto;display:block;object-fit:contain"></div><button type="button" class="sidebar-close-btn" data-action="close-nav" aria-label="메뉴 닫기">${icon('close')}</button></div><small style="margin-left:0;margin-top:7px;display:block">CRM WORKSPACE</small></div><div class="workspace"><span>운영 파트너</span><strong>${esc(activeU.org==='라이프앤조이'?'(주)라이프앤조이':activeU.org)}</strong></div><div class="nav-label">WORKSPACE</div><nav>${allowedMenus.map(m=>`<button class="nav-btn ${page===m[0]?'active':''}" data-action="nav" data-page="${m[0]}" title="${m[1]}" aria-label="${m[1]}" ${page===m[0]?'aria-current="page"':''}>${icon(m[2])}<span>${m[1]}</span>${m[0]==='customers'?`<em>${visibleCustomers().length}</em>`:''}${m[0]==='inquiries'&&inquiryTotalUnread>0?`<em class="nav-red-count" title="미확인 문자 문의 ${inquiryTotalUnread}건">${inquiryTotalUnread}</em>`:''}${m[0]==='contracts'&&newSummary.totalNew>0?`<em class="nav-red-count" title="24시간 이내 신규신청 ${newSummary.totalNew}건">${newSummary.totalNew}</em>`:''}${m[0]==='payments'&&pendingPayCount>0?`<em title="결제대기 ${pendingPayCount}건">${pendingPayCount}</em>`:''}</button>`).join('')}</nav><div class="sidebar-bottom"><a class="nav-btn sidebar-home-link" href="/" target="_blank" rel="noopener noreferrer" title="메인페이지 바로가기 (새 창)" aria-label="메인페이지 바로가기">${icon('home')}<span>메인페이지 바로가기</span><em class="sidebar-ext-tag" aria-hidden="true">↗</em></a><div class="sidebar-mobile-user" data-action="my-profile" style="cursor:pointer" title="내 정보 / 비밀번호 수정"><div class="avatar">${esc((activeU.name||'관리').slice(-2))}</div><div><strong>${esc(activeU.name)}</strong><small>${esc(activeU.role_label)} · ${esc(activeU.org)}</small></div></div><div class="sidebar-note"><b><span class="dot"></span>운영 시스템</b>실시간 DB 및 권한 연동 중</div><div class="version"><span>KCC HOMECC</span><span>Ver. 3.0</span></div></div></aside><div class="shell"><header class="topbar"><div class="topbar-left"><button type="button" class="mobile-more-btn ${mobileNavOpen?'active-open':''}" data-action="toggle-nav" aria-controls="app-sidebar" aria-expanded="${mobileNavOpen}" aria-label="좌측 메뉴 더보기">${icon('menu')}<span>더보기</span></button><div class="breadcrumb"><span>${esc(activeU.org)}</span>${icon('chevron')}<b>${current[1]}</b></div>${navSyncing?`<span class="nav-refresh-pill" aria-live="polite">${icon('refresh','sm')}<span>새로고침 중...</span></span>`:''}</div><div class="top-actions">${isHqAdmin?`<select class="role-select" id="role-switch" aria-label="사용자 화면 전환">${rosterList.map(u=>`<option value="${esc(u.username)}" ${u.username===activeU.username?'selected':''}>${esc(u.name)} (${esc(u.role_label)})</option>`).join('')}</select>`:`<div class="header-partner-pill" title="현재 소속 파트너 계정">${icon('building','sm')}<strong>${esc(activeU.org)}</strong><small>(${esc(activeU.role_label)})</small></div>`}<button class="bell" data-action="notifications" aria-label="업무 알림">${icon('bell')}</button><a class="btn sm soft topbar-home-link" href="/" target="_blank" rel="noopener noreferrer" title="메인페이지 새 창에서 열기" style="padding:6px 10px;font-size:12px;gap:4px">${icon('home','sm')}<span>메인페이지</span></a><button type="button" class="btn sm soft ${navSyncing?'is-refreshing':''}" data-action="refresh-data" title="최신 데이터 새로고침" style="padding:6px 10px;font-size:12px;gap:4px">${icon('refresh','sm')}<span>${navSyncing?'새로고침 중':'새로고침'}</span></button><button type="button" class="btn sm soft" data-action="my-profile" title="내 정보 / 비밀번호 수정" style="padding:6px 10px;font-size:12px;gap:4px">${icon('edit','sm')}<span>내 정보</span></button><div class="user" data-action="my-profile" style="cursor:pointer" title="클릭하여 내 정보/비밀번호 수정"><div class="avatar">${esc((activeU.name||'관리').slice(-2))}</div><div><strong>${esc(activeU.name)}</strong><small>${esc(activeU.role_label)}</small></div></div><button type="button" class="btn sm" data-action="logout" title="로그아웃" style="padding:6px 10px;font-size:12px">로그아웃</button></div>${navSyncing?'<div class="nav-refresh-bar" aria-hidden="true"></div>':''}</header><main id="main">${({customers:customersPage,inquiries:inquiriesPage,quotes:quotesPage,contracts:contractsPage,payments:paymentsPage,products:productsPage,partners:partnersPage,stats:statsPage,settings:settingsPage}[page])()}<div class="page-footer"><span>© LIFE & JOY · KCC HOMECC CRM 3.0</span><span>실운영 데이터 연동 시스템</span></div></main><nav class="mobile-bottom-nav" aria-label="모바일 빠른 메뉴" style="grid-template-columns:repeat(${quickTabs.length+1},1fr)">${quickTabs.map(t=>`<button type="button" class="m-tab ${!mobileNavOpen&&page===t[0]?'active':''}" data-action="nav" data-page="${t[0]}" ${page===t[0]?'aria-current="page"':''}>${icon(t[2])}<span>${t[1]}</span>${t[0]==='inquiries'&&inquiryTotalUnread>0?`<span class="m-red-count">${inquiryTotalUnread}</span>`:''}${t[0]==='contracts'&&newSummary.totalNew>0?`<span class="m-red-count">${newSummary.totalNew}</span>`:''}</button>`).join('')}<button type="button" class="m-tab more-trigger ${mobileNavOpen||isSecondaryPage?'active':''} ${mobileNavOpen?'active-open':''}" data-action="toggle-nav" aria-controls="app-sidebar" aria-expanded="${mobileNavOpen}">${icon('grid')}<span>더보기</span></button></nav></div></div>`}
+    $('#app').innerHTML=`<div class="app"><div class="sidebar-backdrop ${mobileNavOpen?'open':''}" data-action="close-nav" aria-hidden="true"></div><aside class="sidebar ${mobileNavOpen?'open':''}" id="app-sidebar" aria-label="전체 좌측 메뉴"><div class="brand"><div class="brand-top"><div class="brand-logo-card" style="background:#ffffff;padding:5px 9px;border-radius:6px;display:inline-flex;align-items:center;box-shadow:0 1px 4px rgba(0,0,0,0.18)"><img src="${ADMIN_LOGO_URL}" alt="KCC 홈씨씨" style="height:22px;width:auto;display:block;object-fit:contain"></div><button type="button" class="sidebar-close-btn" data-action="close-nav" aria-label="메뉴 닫기">${icon('close')}</button></div><small style="margin-left:0;margin-top:7px;display:block">CRM WORKSPACE</small></div><div class="workspace"><span>운영 파트너</span><strong>${esc(activeU.org==='라이프앤조이'?'(주)라이프앤조이':activeU.org)}</strong></div><div class="nav-label">WORKSPACE</div><nav>${allowedMenus.map(m=>`<button class="nav-btn ${page===m[0]?'active':''}" data-action="nav" data-page="${m[0]}" title="${m[1]}" aria-label="${m[1]}" ${page===m[0]?'aria-current="page"':''}>${icon(m[2])}<span>${m[1]}</span>${m[0]==='customers'?`<em>${visibleCustomers().length}</em>`:''}${m[0]==='inquiries'&&inquiryTotalUnread>0?`<em class="nav-red-count" title="미확인 문자 문의 ${inquiryTotalUnread}건">${inquiryTotalUnread}</em>`:''}${m[0]==='contracts'&&newSummary.totalNew>0?`<em class="nav-red-count" title="24시간 이내 신규신청 ${newSummary.totalNew}건">${newSummary.totalNew}</em>`:''}${m[0]==='payments'&&pendingPayCount>0?`<em title="결제대기 ${pendingPayCount}건">${pendingPayCount}</em>`:''}</button>`).join('')}</nav><div class="sidebar-bottom"><a class="nav-btn sidebar-home-link" href="/" target="_blank" rel="noopener noreferrer" title="메인페이지 바로가기 (새 창)" aria-label="메인페이지 바로가기">${icon('home')}<span>메인페이지 바로가기</span><em class="sidebar-ext-tag" aria-hidden="true">↗</em></a><div class="sidebar-mobile-user" data-action="my-profile" style="cursor:pointer" title="내 정보 / 비밀번호 수정"><div class="avatar">${esc((activeU.name||'관리').slice(-2))}</div><div><strong>${esc(activeU.name)}</strong><small>${esc(activeU.role_label)} · ${esc(activeU.org)}</small></div></div><div class="sidebar-note"><b><span class="dot"></span>운영 시스템</b>실시간 DB 및 권한 연동 중</div><div class="version"><span>KCC HOMECC</span><span>Ver. 3.0</span></div></div></aside><div class="shell"><header class="topbar"><div class="topbar-left"><button type="button" class="mobile-more-btn ${mobileNavOpen?'active-open':''}" data-action="toggle-nav" aria-controls="app-sidebar" aria-expanded="${mobileNavOpen}" aria-label="좌측 메뉴 더보기">${icon('menu')}<span>더보기</span></button><div class="breadcrumb"><span>${esc(activeU.org)}</span>${icon('chevron')}<b>${current[1]}</b></div>${navSyncing?`<span class="nav-refresh-pill" aria-live="polite">${icon('refresh','sm')}<span>새로고침 중...</span></span>`:''}</div><div class="top-actions">${isHqAdmin?`<select class="role-select" id="role-switch" aria-label="사용자 화면 전환">${rosterList.map(u=>`<option value="${esc(u.username)}" ${u.username===activeU.username?'selected':''}>${esc(u.name)} (${esc(u.role_label)})</option>`).join('')}</select>`:`<div class="header-partner-pill" title="현재 소속 파트너 계정">${icon('building','sm')}<strong>${esc(activeU.org)}</strong><small>(${esc(activeU.role_label)})</small></div>`}<button class="bell" data-action="notifications" aria-label="업무 알림">${icon('bell')}</button><a class="btn sm soft topbar-home-link" href="/" target="_blank" rel="noopener noreferrer" title="메인페이지 새 창에서 열기" style="padding:6px 10px;font-size:12px;gap:4px">${icon('home','sm')}<span>메인페이지</span></a><button type="button" class="btn sm soft ${navSyncing?'is-refreshing':''}" data-action="refresh-data" title="최신 데이터 새로고침" style="padding:6px 10px;font-size:12px;gap:4px">${icon('refresh','sm')}<span>${navSyncing?'새로고침 중':'새로고침'}</span></button><button type="button" class="btn sm soft" data-action="my-profile" title="내 정보 / 비밀번호 수정" style="padding:6px 10px;font-size:12px;gap:4px">${icon('edit','sm')}<span>내 정보</span></button><div class="user" data-action="my-profile" style="cursor:pointer" title="클릭하여 내 정보/비밀번호 수정"><div class="avatar">${esc((activeU.name||'관리').slice(-2))}</div><div><strong>${esc(activeU.name)}</strong><small>${esc(activeU.role_label)}</small></div></div><button type="button" class="btn sm" data-action="logout" title="로그아웃" style="padding:6px 10px;font-size:12px">로그아웃</button></div>${navSyncing?'<div class="nav-refresh-bar" aria-hidden="true"></div>':''}</header><main id="main">${({customers:customersPage,inquiries:inquiriesPage,quotes:quotesPage,contracts:contractsPage,econtracts:econtractsPage,payments:paymentsPage,products:productsPage,partners:partnersPage,stats:statsPage,settings:settingsPage}[page])()}<div class="page-footer"><span>© LIFE & JOY · KCC HOMECC CRM 3.0</span><span>실운영 데이터 연동 시스템</span></div></main><nav class="mobile-bottom-nav" aria-label="모바일 빠른 메뉴" style="grid-template-columns:repeat(${quickTabs.length+1},1fr)">${quickTabs.map(t=>`<button type="button" class="m-tab ${!mobileNavOpen&&page===t[0]?'active':''}" data-action="nav" data-page="${t[0]}" ${page===t[0]?'aria-current="page"':''}>${icon(t[2])}<span>${t[1]}</span>${t[0]==='inquiries'&&inquiryTotalUnread>0?`<span class="m-red-count">${inquiryTotalUnread}</span>`:''}${t[0]==='contracts'&&newSummary.totalNew>0?`<span class="m-red-count">${newSummary.totalNew}</span>`:''}</button>`).join('')}<button type="button" class="m-tab more-trigger ${mobileNavOpen||isSecondaryPage?'active':''} ${mobileNavOpen?'active-open':''}" data-action="toggle-nav" aria-controls="app-sidebar" aria-expanded="${mobileNavOpen}">${icon('grid')}<span>더보기</span></button></nav></div></div>`}
 function pageHead(title,sub,actions='',eyebrow='WORKSPACE'){const todayLabel=new Date().toLocaleDateString('ko-KR',{year:'numeric',month:'2-digit',day:'2-digit',weekday:'long',timeZone:'Asia/Seoul'});return `<div class="page-head"><div><div class="eyebrow">${eyebrow}</div><h1>${title}</h1><p>${sub}</p></div><div class="head-actions"><span class="date-label">${todayLabel}</span>${actions}</div></div>`}
 function metric(label,value,unit,foot,ic,color='',action='',data=''){return `<${action?'button':'div'} class="metric ${color}" ${action?`data-action="${action}" ${data}`:''}><span class="metric-label">${label}</span><span class="metric-icon">${icon(ic)}</span><strong>${value}<small>${unit}</small></strong><span class="metric-foot">${foot}</span></${action?'button':'div'}>`}
 function getChannelFilterOptions() {
@@ -2970,6 +3047,1145 @@ function renderScheduleActionChips(k, schedules) {
     }
     return `<button type="button" class="sch-chip is-unpaid" data-action="open-cash-check" data-id="${esc(k.id)}" data-schedule="${esc(s.id)}" title="클릭하여 현금 입금완료 및 입금일 체크">□ ${esc(s.label)} ${won(s.amount)} · 입금체크</button>`;
   }).join('')}</div>`;
+}
+
+async function loadEcontractsData(forceRender = true) {
+  econtractLoading = true;
+  if (forceRender && page === 'econtracts') render();
+  try {
+    const res = await apiFetch('/api/contracts/econtracts');
+    if (res.ok) {
+      const data = await res.json().catch(() => ({}));
+      if (Array.isArray(data.econtracts)) econtractList = data.econtracts;
+      if (Array.isArray(data.templates)) econtractTemplates = data.templates;
+    }
+  } catch (err) {
+    console.warn('loadEcontractsData error:', err);
+  } finally {
+    econtractLoading = false;
+    if (forceRender && page === 'econtracts') render();
+  }
+}
+
+function econtractsPage() {
+  const cs = visibleCustomers();
+  const visibleIds = new Set(cs.map(c => Number(c.id)));
+  const items = (econtractList || []).filter(ec => visibleIds.has(Number(ec.projectId)));
+  const pendingItems = items.filter(ec => ec.status === 'pending');
+  const signedItems = items.filter(ec => ec.status === 'signed' || ec.status === 'completed');
+
+  const shownItems = items.filter(ec => {
+    if (econtractFilter === 'pending') return ec.status === 'pending';
+    if (econtractFilter === 'signed') return ec.status === 'signed' || ec.status === 'completed';
+    return true;
+  });
+
+  const headBtns =
+    btn('새로고침', 'refresh-econtracts', 'refresh', 'secondary') +
+    (econtractTab === 'templates'
+      ? btn('새 양식 등록', 'new-econtract-template', 'plus', 'primary')
+      : btn('전자계약서 발행', 'issue-econtract', 'plus', 'primary'));
+
+  let bodyHtml = '';
+  if (econtractTab === 'templates') {
+    const tpls = getEffectiveEcontractTemplates();
+    bodyHtml = `
+      <div class="toolbar">
+        <span>등록된 전자계약 양식 <strong>${tpls.length}</strong>종</span>
+        <div class="actions">${btn('새 양식 등록', 'new-econtract-template', 'plus', 'sm primary')}</div>
+      </div>
+      <div style="padding:16px;display:grid;gap:12px">
+        ${tpls.length ? tpls.map(t => `
+          <div style="border:1px solid #e2e8f0;border-radius:12px;padding:16px;background:#fff;display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;align-items:flex-start">
+            <div style="flex:1;min-width:240px">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">
+                <strong style="font-size:15px;color:#0f172a">${esc(t.name)}</strong>
+                ${t.isDefault ? '<span class="badge blue">기본 양식</span>' : ''}
+                <span class="badge gray">${esc(t.category || '창호')}</span>
+                <span class="badge green">v${Number(t.version || 1)}.0</span>
+              </div>
+              <div style="font-size:12px;color:#64748b;line-height:1.5;margin-bottom:6px">
+                ${esc(String(t.body || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()).slice(0, 140)}...
+              </div>
+              <div style="font-size:11.5px;color:#94a3b8">최근 수정: ${esc((t.updatedAt || '').slice(0, 10) || '-')}</div>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+              ${btn('모바일 미리보기', 'preview-econtract-tpl-mobile', 'phone', 'sm soft', `data-id="${esc(t.id)}"`)}
+              ${btn('PDF 미리보기', 'preview-econtract-tpl-pdf', 'eye', 'sm soft', `data-id="${esc(t.id)}"`)}
+              ${btn('양식 수정', 'edit-econtract-template', 'edit', 'sm primary', `data-id="${esc(t.id)}"`)}
+              ${!t.isDefault ? btn('기본 지정', 'default-econtract-template', 'check', 'sm soft', `data-id="${esc(t.id)}"`) : ''}
+              ${tpls.length > 1 ? btn('삭제', 'delete-econtract-template', 'trash', 'sm danger', `data-id="${esc(t.id)}"`) : ''}
+            </div>
+          </div>
+        `).join('') : '<div class="empty">등록된 전자계약 양식이 없습니다.</div>'}
+      </div>
+    `;
+  } else {
+    const shownNos = shownItems.map(ec => ec.contractNo);
+    const allEcSelected = shownNos.length > 0 && shownNos.every(no => selectedEcontracts.has(no));
+    const selectedCount = shownNos.filter(no => selectedEcontracts.has(no)).length;
+
+    bodyHtml = `
+      <div class="toolbar">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+          <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-size:13px">
+            <input type="checkbox" data-ec-select-all="1" ${allEcSelected ? 'checked' : ''} style="width:auto;margin:0"> 전체 선택
+          </label>
+          <button type="button" class="btn sm ${econtractFilter === 'all' ? 'primary' : 'soft'}" data-action="econtract-filter" data-value="all">전체 (${items.length})</button>
+          <button type="button" class="btn sm ${econtractFilter === 'pending' ? 'primary' : 'soft'}" data-action="econtract-filter" data-value="pending">서명 대기 (${pendingItems.length})</button>
+          <button type="button" class="btn sm ${econtractFilter === 'signed' ? 'primary' : 'soft'}" data-action="econtract-filter" data-value="signed">서명 완료 (${signedItems.length})</button>
+          ${selectedCount > 0 ? btn(`선택 문자발송 (${selectedCount})`, 'send-selected-econtract-sms', 'send', 'sm primary') + btn(`선택 삭제 (${selectedCount})`, 'delete-selected-econtracts', 'trash', 'sm danger') : ''}
+        </div>
+        <div class="actions">
+          ${econtractLoading ? '<span style="font-size:12px;color:#64748b">불러오는 중...</span>' : ''}
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table class="mobile-card-table">
+          <thead>
+            <tr>
+              <th style="width:36px"><input type="checkbox" data-ec-select-all="1" ${allEcSelected ? 'checked' : ''} aria-label="전자계약 전체 선택" style="width:auto;margin:0"></th>
+              <th>고객 / 연락처 · 주소</th>
+              <th>적용 양식</th>
+              <th>계약금액 (선금 / 잔금)</th>
+              <th>문자 발송</th>
+              <th>서명 상태</th>
+              <th>서명 일시</th>
+              <th>관리</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${shownItems.length ? shownItems.map(ec => {
+              const isSigned = ec.status === 'signed' || ec.status === 'completed';
+              const isChecked = selectedEcontracts.has(ec.contractNo);
+              const cType = ec.contractType || 'lump_sum';
+              const typeBadge = cType === 'rental'
+                ? '<span class="badge purple">렌탈</span>'
+                : cType === 'green'
+                ? '<span class="badge green">그린리모델링</span>'
+                : '<span class="badge blue">일시불</span>';
+              const paySubText = cType === 'rental'
+                ? `선납 ${won(ec.rentalUpfront ?? ec.depositAmount ?? 0)} · 월 ${won(ec.rentalMonthly ?? 0)} (${Number(ec.rentalMonths || 60)}개월)`
+                : cType === 'green'
+                ? '계약 시 고객 납부금액 없음'
+                : `선금 ${won(ec.depositAmount)} / 잔금 ${won(ec.balanceAmount)}`;
+              const statusBadge = isSigned
+                ? '<span class="badge green">서명 완료</span>'
+                : ec.status === 'cancelled'
+                ? '<span class="badge red">취소</span>'
+                : '<span class="badge orange">서명 대기</span>';
+              const smsBadge = ec.smsStatus === 'sent'
+                ? `<span class="badge blue">발송완료${ec.smsSentCount > 1 ? ` (${ec.smsSentCount}회)` : ''}</span><div style="font-size:11px;color:#64748b;margin-top:2px">${esc(ec.smsSentAt || '-')}</div>`
+                : ec.smsStatus === 'failed'
+                ? `<span class="badge red">발송실패</span><div style="font-size:11px;color:#dc2626;margin-top:2px">${esc(ec.smsLastError || '오류')}</div>`
+                : '<span style="color:#94a3b8;font-size:12px">미발송</span>';
+              return `
+                <tr>
+                  <td><input type="checkbox" data-ec-select="${esc(ec.contractNo)}" ${isChecked ? 'checked' : ''} aria-label="${esc(ec.contractNo)} 선택" style="width:auto;margin:0"></td>
+                  <td class="card-primary">
+                    <div style="font-weight:700;color:#0f172a;display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+                      <button type="button" data-action="customer" data-id="${ec.projectId}" style="background:none;border:0;padding:0;font:inherit;font-weight:700;color:var(--navy);cursor:pointer">${esc(ec.customerName || '고객')}</button>
+                      <span class="contract-product-tag">${esc(ec.product || '창호')}</span>
+                      ${typeBadge}
+                    </div>
+                    <div style="font-size:12px;color:#475569;margin-top:3px">${esc(ec.customerPhone || findC(ec.projectId)?.phone || '-')} · ${esc(ec.contractDate || '-')}${ec.quoteNo ? ` · ${esc(ec.quoteNo)}` : ''}</div>
+                    <div style="font-size:11.5px;color:#64748b;margin-top:2px">${esc(ec.address || findC(ec.projectId)?.address || '주소 미입력')}</div>
+                  </td>
+                  <td data-label="적용 양식">
+                    <div style="font-size:13px;font-weight:600;color:#1e293b">${esc(ec.templateName || '표준 전자계약서')}</div>
+                    ${ec.scheduledDate ? `<div style="font-size:11.5px;color:#64748b">시공예정: ${esc(ec.scheduledDate)}</div>` : ''}
+                  </td>
+                  <td data-label="계약금액" class="money">
+                    <div style="font-weight:700">${won(ec.totalAmount)}</div>
+                    <div style="font-size:11.5px;color:#64748b">${paySubText}</div>
+                  </td>
+                  <td data-label="문자 발송">${smsBadge}</td>
+                  <td data-label="서명 상태">${statusBadge}</td>
+                  <td data-label="서명 일시">
+                    ${isSigned ? `<div style="font-size:12.5px;font-weight:600;color:#047857">${esc(ec.signedAt || '-')}</div><div style="font-size:11.5px;color:#64748b">${esc(ec.signedByName || ec.customerName || '')}</div>` : '<span style="color:#94a3b8;font-size:12px">고객 서명 대기중</span>'}
+                  </td>
+                  <td data-label="관리">
+                    <div style="display:flex;gap:6px;flex-wrap:wrap">
+                      ${btn('계약서 보기', 'view-econtract', 'eye', 'sm primary', `data-id="${esc(ec.contractNo)}"`)}
+                      ${btn('문자발송', 'send-one-econtract-sms', 'send', 'sm soft', `data-id="${esc(ec.contractNo)}"`)}
+                      ${btn('견적서 미리보기', 'preview-quote-by-project', 'external', 'sm soft', `data-id="${ec.projectId}"`)}
+                    </div>
+                  </td>
+                </tr>
+              `;
+            }).join('') : `<tr><td colspan="8" class="empty">등록된 전자계약 내역이 없습니다. 우측 상단 [전자계약서 발행]으로 계약서를 생성해 보세요.</td></tr>`}
+          </tbody>
+        </table>
+      </div>
+    `;
+  }
+
+  return pageHead('전자계약 관리', '모바일 견적서에 연동되는 시공 전자계약서 양식을 관리하고 고객 서명 내역을 확인하세요.', headBtns, 'E-CONTRACT & TEMPLATES') +
+    `<div class="metrics">
+      ${metric('전체 전자계약', items.length, '건', '모바일 견적 연동 계약', 'contract', '', 'econtract-tab', 'data-value="list"')}
+      ${metric('서명 대기', pendingItems.length, '건', '고객 서명 요청중', 'clock', 'orange', 'econtract-filter', 'data-value="pending"')}
+      ${metric('서명 완료', signedItems.length, '건', '전자서명 체결 완료', 'check', 'green', 'econtract-filter', 'data-value="signed"')}
+      ${metric('계약 양식', getEffectiveEcontractTemplates().length, '종', '표준·맞춤 양식 관리', 'file', 'purple', 'econtract-tab', 'data-value="templates"')}
+    </div>` +
+    `<section class="panel">
+      <div class="tabs">
+        <button class="tab ${econtractTab === 'list' ? 'active' : ''}" data-action="econtract-tab" data-value="list">계약 내역 <span class="count">${items.length}</span></button>
+        <button class="tab ${econtractTab === 'templates' ? 'active' : ''}" data-action="econtract-tab" data-value="templates">양식 관리 <span class="count">${getEffectiveEcontractTemplates().length}</span></button>
+      </div>
+      ${bodyHtml}
+    </section>`;
+}
+
+const FULL_FTC_STANDARD_BODY_CLIENT = `<div class="ftc-mobile-header">
+  <div class="ftc-logo-pair">
+    <img src="/assets/econtract/kcc-homecc-logo.png" alt="KCC Homecc" class="kcc-contract-logo">
+    <img src="/assets/econtract/ftc-logo.png" alt="공정거래위원회" class="ftc-logo-img">
+  </div>
+  <div class="ftc-std-badge">공정거래위원회 표준약관 제10079호 (2018. 3. 21. 제정)</div>
+  <h3>실내건축·창호 공사 표준계약서</h3>
+</div>
+<h4>제1조(목적)</h4>
+<p>이 계약서는 실내건축·창호 공사를 의뢰한 소비자와 시공업자 사이에 체결된 공사 계약상의 권리·의무 및 책임에 관한 사항을 규정함을 목적으로 한다.</p>
+<h4>제2조(계약서 제공·설명 의무)</h4>
+<p>"시공업자"는 계약체결 시 소비자에게 상호 및 대표자 성명, 영업소재지 주소("소비자"의 불만을 처리할 수 있는 곳의 주소 포함)를 기재한 본 계약서, 공사면허 등을 소비자에게 제공하고 다음 각 호의 규정을 "소비자"가 이해할 수 있도록 설명하여야 한다.</p>
+<ol><li>시공장소 및 공사일정</li><li>공사비(계약금, 중도금, 잔금) 및 지급방법</li><li>공사의 범위 및 공사의 내역</li><li>연체료 및 지체보상금</li><li>계약보증 및 해제, 위약금</li><li>공사의 변경, 양도양수, 하자보수</li></ol>
+<h4>제3조(계약내용)</h4>
+<ul>
+  <li>① <b>시공 장소:</b> {{시공주소}}</li>
+  <li>② <b>공사일정:</b> {{시공예정일}}<br><small>※ 단, 아파트 입주예정일 지연 등 부득이한 사정이 발생한 경우 "소비자"와 "시공업자"는 합의하여 공사 완공일자를 조정할 수 있다.</small></li>
+  <li>③ {{계약방식상세}}</li>
+  <li>④ "시공업자"는 제3조 제3항의 공사금액을 원자재 가격 상승 등을 이유로 인상할 수 없다.</li>
+  <li>⑤ 공사의 범위 및 공사의 내역: "시공업자"는 "소비자"가 쉽게 이해할 수 있도록 소비자에게 공사의 범위와 물량, 시공자재의 제품, 규격 등을 기재한 별도의 내역서(모바일 최종견적서)를 제출하여야 한다.</li>
+  <li>⑥ 창호 공사의 경우에는 시공자재의 제품명(제조사), 제품색상, 유리두께, 유리색상 등을 구체적으로 기재한다.</li>
+</ul>
+<h4>제4조("시공업자"의 의무)</h4>
+<p>① "시공업자"는 제3조의 계약내용을 준수하여 공사를 완료하여야 한다.<br>② "시공업자"는 공사완료 후 당초 설계서에 의한 공사내용이 계약내용과 이상이 없음을 "소비자"에게 확인시켜야 한다.<br>③ "시공업자"는 제10조 규정에 따라 하자보수의 책임을 진다.</p>
+<h4>제5조("소비자"의 의무)</h4>
+<p>① "소비자"는 제3조 제3항의 공사금액을 정해진 기일에 "시공업자"에게 지급하여야 한다.<br>② "소비자"는 공사금액을 지급함에 있어 하자가 발견되었을 경우 "소비자"는 하자의 보수나 하자보수에 갈음하는 금액을 "시공업자"에게 청구할 수 있으며, 이를 청구한 경우 "소비자"는 "시공업자"가 하자를 보수하거나 하자보수에 갈음하는 금액을 지급할 때까지 그에 상응하는 공사금액의 지급을 거절할 수 있다.</p>
+<h4>제6조(지연배상)</h4>
+<p>① "소비자"가 공사금액의 지급을 지연한 경우 "소비자"는 연체일로부터 실제 지급일까지 (18)%의 연체이율을 적용한 지연손해금을 "시공업자"에게 지급하여야 한다. 다만, 연체이율은 시중은행 일반자금 대출의 연체이율 범위내에서 정하도록 한다.<br>② "시공업자"가 계약서에서 정한 공사완료 일자를 준수하지 않을 경우 "시공업자"는 "소비자"가 공사완료 이전까지 지급한 금액에 대하여 공사지연일로부터 최종 공사완공일까지 기간에 전항의 연체이율을 적용한 지연손해금을 "소비자"에게 지급하여야 한다.</p>
+<h4>제7조(계약해제 및 위약금)</h4>
+<p>① "소비자" 또는 "시공업자"는 다음 각 호의 어느 하나에 해당하는 경우 상대방에게 서면으로 즉시 계약을 해제할 수 있다.<br>가) "시공업자"의 책임 있는 사유로 공사완료일 내에 공사를 완성할 가능성이 없음이 명백한 경우<br>나) "소비자" 또는 "시공업자"가 계약조건을 위반하여 그 위반으로 계약의 목적을 달성할 수 없을 경우<br>② "소비자"는 "시공업자"가 정당한 사유 없이 착공을 지연한 경우 상당한 기간을 정하여 서면으로 계약의 이행을 최고한 후 동 기간 내에 계약이 이행되지 아니한 때 계약을 해제할 수 있다.<br>③ "소비자" 또는 "시공업자"의 귀책사유로 계약이 해제된 경우 다음 각 호의 규정에 의한 위약금을 상대방에게 지급하여야 한다.<br>가) 계약 또는 계약 후 실측만 한 경우: 총 공사금액의 (5)% (단, 총 공사금액의 10%를 초과할 수 없음)<br>나) 제작 또는 공사에 착수한 경우: 실 손해액 배상</p>
+<h4>제8조(공사변경)</h4>
+<p>① "시공업자"는 공사의 설계 및 자재변경 등으로 인하여 계약한 제품의 공급이 불가능할 경우 변경 시공할 내역을 "소비자"에게 통보하고, "소비자"와 협의한 후 동질·동가의 제품으로 시공할 수 있다. 다만, 이를 이유로 제3조 3항의 공사금액을 인상할 수 없다.<br>② "소비자"의 사정에 의하여 공사내용이 변경되는 경우 "소비자"와 "시공업자"는 협의하여 변경할 수 있고, 공사내용의 변경으로 발생하는 추가비용은 "소비자"가 지급한다.</p>
+<h4>제9조(양도양수)</h4>
+<p>① "소비자"는 매매 등 계약의 이행에 영향을 미치는 사유가 발생하였을 때에는 "시공업자"에게 서면으로 통지하여야 한다.<br>② "소비자"의 건축물에 대한 매매 등 소유권 이전이 발생한 경우 "소비자"와 "시공업자"는 본 계약이 소유권을 이전받는 자에게 승계되도록 노력하여야 한다. 다만, 본 계약이 승계되지 아니한 경우 "소비자" 또는 "시공업자"는 계약을 해제할 수 있고 "소비자"는 제7조 제2항에 따른 위약금을 "시공업자"에게 지급하여야 한다.</p>
+<h4>제10조(하자보수)</h4>
+<p>① "시공업자"는 공사완료 후, 균열, 누수, 파손 등의 하자가 발생하였을 때 다음 각 호에 해당하는 기간(이하 '무상 수리기간')에는 무상 수리를 해주어야 한다. 다만 무상 수리기간 중 "소비자"의 사용상 부주의로 하자가 발생하여 "소비자"가 "시공업자"에게 수리를 청구한 경우, "시공업자"는 수리에 응하되 그 비용은 "소비자"가 부담한다.<br>가) 실내건축 공사: 공사 종료 후 1년 이내<br>나) 창호 공사: 공사 종료 후 2년 이내(유리는 1년)<br>② "시공업자"는 무상 수리기간이 지난 후 발생한 하자에 대하여 "소비자"가 수리를 요청하는 경우 "소비자"의 비용 부담으로 유상수리 할 수 있다.<br>③ "시공업자"가 공사에 사용한 제품이 계약서상의 규격에 미달할 경우 "소비자"는 "시공업자"에게 교체시공이나 공사금액 차액 환급 등의 손해배상을 청구할 수 있다.</p>
+<h4>제11조(분쟁의 해결)</h4>
+<p>이 계약서에서 규정하지 않은 사항과 해석에 관하여는 건설산업기본법, 약관의 규제 등에 관한 법률, 공정거래위원회가 정하는 소비자 보호지침 및 관계법령 또는 상관례에 따른다.</p>
+<h4>제12조(관할법원)</h4>
+<p>이 계약과 관련된 분쟁에 관한 소송은 민사소송법상의 관할법원에 제기하여야 한다.</p>
+<h4>특약사항</h4>
+<p>{{특약사항}}</p>
+<div class="ftc-notice-box"><b>&lt;소비자 유의사항&gt;</b><br>공사예정금액이 1,500만원 이상인 경우에는 사업자가 「건설산업기본법」에 따라 전문건설업에 등록한 업체인지 확인(건설업등록증 및 건설업수첩)하는 것이 좋습니다.</div>
+<div class="ftc-parties-box">
+  <div class="ftc-party"><b>[소비자]</b><div>주 소: {{시공주소}}</div><div>연락처: {{연락처}}</div><div>성 명: {{고객명}} (전자서명)</div></div>
+  <div class="ftc-party"><b>[시공업자]</b><div>상 호: 주식회사 라이프앤조이 (사업자번호: 388-86-02921)</div><div>주 소: 경기도 하남시 덕풍동로 111-21, 10층 1001-1107호(덕풍동, 덕풍동 744 케이앤몰)</div><div>연락처: 1588-0883</div><div class="ftc-ceo-seal-line">대표자: 김 지 훈 <img src="/assets/econtract/lifenjoy-seal.png" alt="주식회사 라이프앤조이 법인인감" class="ftc-inline-seal"></div></div>
+</div>`;
+
+function getEffectiveEcontractTemplates() {
+  if (Array.isArray(econtractTemplates) && econtractTemplates.length) {
+    return econtractTemplates.map(t => ({
+      ...t,
+      body: String(t.body || '').includes('제12조') ? t.body : FULL_FTC_STANDARD_BODY_CLIENT
+    }));
+  }
+  return [
+    {
+      id: 'tpl_kcc_window_std',
+      name: '실내건축·창호 공사 표준계약서 (공정위 제10079호)',
+      category: '창호',
+      version: 2,
+      isDefault: true,
+      defaultSpecialTerms: '1. 시공 일정은 제작 완료 및 현장 여건에 따라 사전 협의 후 확정됩니다.\n2. 기존 창호 철거 및 폐기물 처리는 모바일 최종견적서 포함 내역 기준으로 진행됩니다.',
+      body: FULL_FTC_STANDARD_BODY_CLIENT
+    }
+  ];
+}
+
+async function openIssueEcontractDialog() {
+  if (!econtractTemplates || !econtractTemplates.length) {
+    await loadEcontractsData(false);
+  }
+  const cs = visibleCustomers();
+  const tpls = getEffectiveEcontractTemplates();
+  const defaultTpl = tpls.find(t => t.isDefault) || tpls[0];
+  const today = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
+
+  const body = `
+    <form id="issue-econtract-form">
+      <div class="dialog-body" style="display:flex;flex-direction:column;gap:14px">
+        <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:12px">
+          <div style="font-size:12px;font-weight:800;color:#1e293b;letter-spacing:-0.01em">1. 계약 대상 및 양식</div>
+          <div class="field" style="margin:0">
+            <label for="ec-issue-project">고객 / 공사건 선택 <span>*</span></label>
+            <select class="select" name="projectId" id="ec-issue-project" required style="width:100%;max-width:100%">
+              <option value="">고객을 선택해 주세요</option>
+              ${cs.map(c => `<option value="${c.id}" data-quote="${Number(c.quote || 0)}" data-phone="${esc(c.phone || '')}" data-addr="${esc(c.address || '')}" data-product="${esc(c.product || '창호')}">${esc(c.name)} (${esc(c.product || '창호')} · ${won(c.quote || 0)})</option>`).join('')}
+            </select>
+          </div>
+          <div id="ec-issue-cust-card" hidden style="background:#ffffff;border:1px solid #dbeafe;border-radius:10px;padding:10px 12px;font-size:12.5px;line-height:1.55;color:#334155"></div>
+          <div class="field" style="margin:0" id="ec-issue-quote-wrap" hidden>
+            <label for="ec-issue-quote">발행된 견적서 선택 <span>*</span></label>
+            <select class="select" name="quoteId" id="ec-issue-quote" style="width:100%;max-width:100%"></select>
+          </div>
+          <div class="field" style="margin:0">
+            <label for="ec-issue-template">전자계약 양식 <span>*</span></label>
+            <select class="select" name="templateId" id="ec-issue-template" required style="width:100%;max-width:100%">
+              ${tpls.map(t => `<option value="${esc(t.id)}" ${t.id === defaultTpl?.id ? 'selected' : ''}>${esc(t.name)} (${esc(t.category || '창호')})</option>`).join('')}
+            </select>
+          </div>
+        </div>
+
+        <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:12px">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px">
+            <span style="font-size:12px;font-weight:800;color:#1e293b">2. 계약 방식 · 금액 · 일정</span>
+            <span style="font-size:11.5px;color:#64748b">납부계좌: (KB국민) 421701-04-286350</span>
+          </div>
+          <div class="field" style="margin:0">
+            <label>계약 방식 <span>*</span></label>
+            <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px" id="ec-type-radios">
+              <label style="display:flex;align-items:center;justify-content:center;gap:7px;padding:10px 8px;border:1.5px solid #2563eb;background:#eff6ff;border-radius:9px;font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap">
+                <input type="radio" name="contractType" value="lump_sum" checked style="width:auto;margin:0;flex-shrink:0;accent-color:#2563eb"> <span>일시불</span>
+              </label>
+              <label style="display:flex;align-items:center;justify-content:center;gap:7px;padding:10px 8px;border:1.5px solid #cbd5e1;background:#fff;border-radius:9px;font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap">
+                <input type="radio" name="contractType" value="rental" style="width:auto;margin:0;flex-shrink:0;accent-color:#2563eb"> <span>렌탈</span>
+              </label>
+              <label style="display:flex;align-items:center;justify-content:center;gap:7px;padding:10px 8px;border:1.5px solid #cbd5e1;background:#fff;border-radius:9px;font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap">
+                <input type="radio" name="contractType" value="green" style="width:auto;margin:0;flex-shrink:0;accent-color:#2563eb"> <span>그린리모델링</span>
+              </label>
+            </div>
+          </div>
+          <div class="field" style="margin:0">
+            <label for="ec-issue-total">총 공사금액(부가세 포함 · 원) <span>*</span></label>
+            <input class="input" type="text" inputmode="numeric" name="totalAmount" id="ec-issue-total" required value="0" style="width:100%;text-align:right;font-weight:800;font-size:15px">
+          </div>
+          <div id="ec-fields-lump" style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+            <div class="field" style="margin:0">
+              <label for="ec-issue-deposit">선금(원)</label>
+              <input class="input" type="text" inputmode="numeric" name="depositAmount" id="ec-issue-deposit" value="0" style="width:100%;text-align:right;font-weight:600">
+            </div>
+            <div class="field" style="margin:0">
+              <label for="ec-issue-balance">잔금(원)</label>
+              <input class="input" type="text" inputmode="numeric" name="balanceAmount" id="ec-issue-balance" value="0" style="width:100%;text-align:right;font-weight:600">
+            </div>
+          </div>
+          <div id="ec-fields-rental" hidden style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px">
+            <div class="field" style="margin:0">
+              <label for="ec-issue-upfront">선납금(원)</label>
+              <input class="input" type="text" inputmode="numeric" name="rentalUpfront" id="ec-issue-upfront" value="0" style="width:100%;text-align:right;font-weight:600">
+            </div>
+            <div class="field" style="margin:0">
+              <label for="ec-issue-monthly">월 렌탈료(원)</label>
+              <input class="input" type="text" inputmode="numeric" name="rentalMonthly" id="ec-issue-monthly" value="111,000" style="width:100%;text-align:right;font-weight:600">
+            </div>
+            <div class="field" style="margin:0">
+              <label for="ec-issue-months">렌탈기간(개월)</label>
+              <input class="input" type="number" name="rentalMonths" id="ec-issue-months" value="60" min="1" style="width:100%;text-align:right;font-weight:600">
+            </div>
+          </div>
+          <div id="ec-fields-green" hidden style="background:#ecfdf5;border:1px solid #a7f3d0;border-radius:10px;padding:10px 12px;font-size:12px;line-height:1.55;color:#065f46">
+            <div>• 공사 비용은 금융사로부터 (주)라이프앤조이가 수령함 (공사 완료 증빙 후)</div>
+            <div>• 고객은 금융사에 매달 공사 할부금 상환</div>
+            <div>• <b>계약 시 고객이 납부할 금액은 없음.</b></div>
+          </div>
+          <div class="field-grid">
+            <div class="field" style="margin:0">
+              <label for="ec-issue-date">계약일자</label>
+              <input class="input" type="date" id="ec-issue-date" name="contractDate" value="${today}" style="width:100%;cursor:pointer">
+            </div>
+            <div class="field" style="margin:0">
+              <label for="ec-issue-sched">공사일정 (시공예정일)</label>
+              <input class="input" type="date" id="ec-issue-sched" name="scheduledDate" value="" style="width:100%;cursor:pointer">
+            </div>
+          </div>
+        </div>
+
+        <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:10px">
+          <div style="font-size:12px;font-weight:800;color:#1e293b">3. 안내사항 및 특약사항</div>
+          <div style="font-size:12px;color:#475569;background:#fff;border:1px solid #e2e8f0;border-radius:8px;padding:8px 10px">
+            <b>기본 안내:</b> 납부계좌번호 : (KB국민) 421701-04-286350 / (주)라이프앤조이
+          </div>
+          <div class="field" style="margin:0">
+            <label for="ec-issue-extra-notice">추가 안내사항 (선택)</label>
+            <textarea class="textarea" name="extraNotice" id="ec-issue-extra-notice" rows="2" placeholder="추가 안내사항이 있을 경우 입력해 주세요 (선택)" style="width:100%;background:#fff"></textarea>
+          </div>
+          <div class="field" style="margin:0">
+            <label for="ec-issue-terms">특약사항</label>
+            <textarea class="textarea" name="specialTerms" id="ec-issue-terms" rows="3" style="width:100%;background:#fff">${esc(defaultTpl?.defaultSpecialTerms || '')}</textarea>
+          </div>
+        </div>
+
+        <div class="notice-text" style="margin:0">발행 즉시 고객의 <b>모바일 견적서</b> 상단에 전자계약 서명 배너와 서명 버튼이 표시되며, 서명 완료 후 <b>공정위 표준계약서 PDF (법인인감·사업자등록증·법인통장 첨부)</b>를 내려받을 수 있습니다.</div>
+      </div>
+      <div class="dialog-footer">
+        ${btn('취소', 'close')}
+        <button type="submit" class="btn primary">${icon('check')}전자계약서 발행하기</button>
+      </div>
+    </form>
+  `;
+
+  openDialog(
+    '전자계약서 발행',
+    body,
+    '',
+    '',
+    '모바일 견적서에 연동되는 시공 전자계약서를 발행합니다.'
+  );
+
+  const projSel = $('#ec-issue-project');
+  const custCard = $('#ec-issue-cust-card');
+  const quoteWrap = $('#ec-issue-quote-wrap');
+  const quoteSel = $('#ec-issue-quote');
+  const totInp = $('#ec-issue-total');
+  const depInp = $('#ec-issue-deposit');
+  const balInp = $('#ec-issue-balance');
+  const tplSel = $('#ec-issue-template');
+  const termsInp = $('#ec-issue-terms');
+
+  const parseNumVal = v => Number(String(v || '').replace(/\D/g, '')) || 0;
+  const fmtNumVal = n => Math.max(0, Number(n || 0)).toLocaleString('ko-KR');
+
+  const upfrontInp = $('#ec-issue-upfront');
+  const monthlyInp = $('#ec-issue-monthly');
+  const monthsInp = $('#ec-issue-months');
+
+  const applyAmountsForSelection = () => {
+    const pid = Number(projSel?.value || 0);
+    const cust = cs.find(x => Number(x.id) === pid) || null;
+    const selectedOpt = quoteSel?.selectedOptions?.[0];
+    const qPrice = Number(selectedOpt?.dataset?.price || cust?.quote || 0);
+    const selectedType = $('#issue-econtract-form input[name="contractType"]:checked')?.value || 'lump_sum';
+
+    if (qPrice > 0) {
+      totInp.value = fmtNumVal(qPrice);
+    }
+    const baseTotal = parseNumVal(totInp.value) || qPrice;
+
+    if (selectedType === 'lump_sum') {
+      const cashContract = (db.contracts || []).find(k => Number(k.cid) === pid && isCashContract(k));
+      const amt = cashContract && Number(cashContract.amount) > 0 && !selectedOpt?.dataset?.price
+        ? Number(cashContract.amount)
+        : baseTotal;
+      if (amt > 0) totInp.value = fmtNumVal(amt);
+      const dep = Math.round((amt || 0) * 0.5);
+      depInp.value = fmtNumVal(dep);
+      balInp.value = fmtNumVal(Math.max(0, (amt || 0) - dep));
+    } else if (selectedType === 'rental') {
+      const rentalApp = (db.applications || []).find(a => Number(a.cid) === pid && a.status !== '반려');
+      if (rentalApp) {
+        const mo = Number(rentalApp.monthly || 111000);
+        const up = Number(rentalApp.upfront ?? Math.max(0, baseTotal - (mo === 333000 ? 15000000 : mo === 222000 ? 10000000 : 5000000)));
+        const mths = parseInt(rentalApp.plan, 10) || 60;
+        if (upfrontInp) upfrontInp.value = fmtNumVal(up);
+        if (monthlyInp) monthlyInp.value = fmtNumVal(mo);
+        if (monthsInp) monthsInp.value = String(mths);
+      } else {
+        const mo = baseTotal > 15000000 ? 111000 : baseTotal > 10000000 ? 111000 : 111000;
+        const threshold = mo === 333000 ? 15000000 : mo === 222000 ? 10000000 : 5000000;
+        const up = Math.max(0, baseTotal - threshold);
+        if (upfrontInp) upfrontInp.value = fmtNumVal(up);
+        if (monthlyInp) monthlyInp.value = fmtNumVal(mo);
+        if (monthsInp) monthsInp.value = '60';
+      }
+    } else if (selectedType === 'green') {
+      depInp.value = '0';
+      balInp.value = '0';
+    }
+  };
+
+  const syncContractTypeUI = () => {
+    const selectedType = $('#issue-econtract-form input[name="contractType"]:checked')?.value || 'lump_sum';
+    const lumpEl = $('#ec-fields-lump');
+    const rentEl = $('#ec-fields-rental');
+    const greenEl = $('#ec-fields-green');
+    if (lumpEl) { lumpEl.hidden = selectedType !== 'lump_sum'; lumpEl.style.display = selectedType === 'lump_sum' ? 'grid' : 'none'; }
+    if (rentEl) { rentEl.hidden = selectedType !== 'rental'; rentEl.style.display = selectedType === 'rental' ? 'grid' : 'none'; }
+    if (greenEl) { greenEl.hidden = selectedType !== 'green'; greenEl.style.display = selectedType === 'green' ? 'block' : 'none'; }
+    $$('#ec-type-radios label').forEach(lbl => {
+      const checked = lbl.querySelector('input')?.checked;
+      lbl.style.borderColor = checked ? '#2563eb' : '#cbd5e1';
+      lbl.style.background = checked ? '#eff6ff' : '#fff';
+    });
+    applyAmountsForSelection();
+  };
+  $$('#ec-type-radios input').forEach(r => r.addEventListener('change', syncContractTypeUI));
+  syncContractTypeUI();
+
+  ['#ec-issue-date', '#ec-issue-sched'].forEach(sel => {
+    const el = $(sel);
+    if (el) {
+      const openPicker = () => { try { el.showPicker?.(); } catch {} };
+      el.addEventListener('click', openPicker);
+      el.addEventListener('focus', openPicker);
+    }
+  });
+  upfrontInp?.addEventListener('input', () => { const v = parseNumVal(upfrontInp.value); upfrontInp.value = v ? fmtNumVal(v) : '0'; });
+  monthlyInp?.addEventListener('input', () => { const v = parseNumVal(monthlyInp.value); monthlyInp.value = v ? fmtNumVal(v) : '0'; });
+
+  projSel?.addEventListener('change', () => {
+    const opt = projSel.selectedOptions[0];
+    const pid = Number(projSel.value || 0);
+    const cust = cs.find(x => Number(x.id) === pid) || null;
+    if (custCard) {
+      if (opt && opt.value) {
+        custCard.hidden = false;
+        custCard.innerHTML = `<div><b>품목:</b> ${esc(opt.dataset.product || '창호')} &nbsp;·&nbsp; <b>연락처:</b> ${esc(opt.dataset.phone || '-')}</div><div><b>시공 주소:</b> ${esc(opt.dataset.addr || '주소 미입력 (견적서 정보 기준)')}</div>`;
+      } else {
+        custCard.hidden = true;
+      }
+    }
+
+    const pQuotes = Array.isArray(cust?.publishedQuotes) ? cust.publishedQuotes.slice() : [];
+    pQuotes.sort((a, b) => {
+      const aFinal = (a.quoteType === '최종견적' ? 1 : 0);
+      const bFinal = (b.quoteType === '최종견적' ? 1 : 0);
+      if (aFinal !== bFinal) return bFinal - aFinal;
+      return (Number(b.version) || 0) - (Number(a.version) || 0);
+    });
+
+    if (quoteWrap && quoteSel) {
+      if (pid && pQuotes.length > 0) {
+        quoteWrap.hidden = false;
+        quoteSel.innerHTML = pQuotes.map((pq, i) => {
+          const ver = displayQuoteVer(pq, pQuotes);
+          const tag = pq.quoteType === '최종견적' ? '★ 최종견적' : (pq.quoteType || '가견적');
+          return `<option value="${esc(pq.id)}" data-price="${Number(pq.totalPrice || 0)}" data-qtype="${esc(pq.quoteType || '')}" data-qno="${esc(pq.title || `v${ver}`)}" ${i === 0 ? 'selected' : ''}>[${tag} v${ver}] ${esc(pq.title || '모바일 견적서')} · ${won(pq.totalPrice || 0)} (${esc(pq.date || '-')})</option>`;
+        }).join('');
+      } else if (pid) {
+        quoteWrap.hidden = false;
+        quoteSel.innerHTML = `<option value="" data-price="${Number(cust?.quote || 0)}" data-qno="P-${pid}">등록된 견적 기준 · ${won(cust?.quote || 0)}</option>`;
+      } else {
+        quoteWrap.hidden = true;
+        quoteSel.innerHTML = '';
+      }
+    }
+    applyAmountsForSelection();
+  });
+
+  quoteSel?.addEventListener('change', () => {
+    applyAmountsForSelection();
+  });
+  totInp?.addEventListener('input', () => {
+    const t = parseNumVal(totInp.value);
+    const d = Math.round(t * 0.5);
+    totInp.value = t ? fmtNumVal(t) : '0';
+    depInp.value = d ? fmtNumVal(d) : '0';
+    balInp.value = fmtNumVal(Math.max(0, t - d));
+  });
+  depInp?.addEventListener('input', () => {
+    const t = parseNumVal(totInp.value);
+    const d = parseNumVal(depInp.value);
+    depInp.value = d ? fmtNumVal(d) : '0';
+    balInp.value = fmtNumVal(Math.max(0, t - d));
+  });
+  balInp?.addEventListener('input', () => {
+    const b = parseNumVal(balInp.value);
+    balInp.value = b ? fmtNumVal(b) : '0';
+  });
+  tplSel?.addEventListener('change', () => {
+    const found = tpls.find(t => t.id === tplSel.value);
+    if (found && termsInp) termsInp.value = found.defaultSpecialTerms || '';
+  });
+
+  $('#issue-econtract-form')?.addEventListener('submit', async e => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const rawPid = projSel?.value || $('#ec-issue-project')?.value || fd.get('projectId') || '';
+    const selectedPid = Number(rawPid);
+    if (!selectedPid) {
+      toast('고객 / 공사건을 선택해 주세요.');
+      projSel?.focus();
+      return;
+    }
+    const selectedQOpt = quoteSel?.selectedOptions?.[0];
+    const payload = {
+      projectId: selectedPid,
+      templateId: String(fd.get('templateId') || ''),
+      quoteNo: String(selectedQOpt?.dataset?.qno || ''),
+      contractType: String(fd.get('contractType') || 'lump_sum'),
+      totalAmount: parseNumVal(fd.get('totalAmount')),
+      depositAmount: parseNumVal(fd.get('depositAmount')),
+      balanceAmount: parseNumVal(fd.get('balanceAmount')),
+      rentalUpfront: parseNumVal(fd.get('rentalUpfront')),
+      rentalMonthly: parseNumVal(fd.get('rentalMonthly')),
+      rentalMonths: Number(fd.get('rentalMonths') || 60),
+      extraNotice: String(fd.get('extraNotice') || ''),
+      contractDate: String(fd.get('contractDate') || today),
+      scheduledDate: String(fd.get('scheduledDate') || ''),
+      specialTerms: String(fd.get('specialTerms') || '')
+    };
+    const res = await apiFetch('/api/contracts/econtracts', { method: 'POST', body: payload });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      toast(data.error || '전자계약서 발행에 실패했습니다.');
+      return;
+    }
+    closeDialog();
+    toast(`전자계약서(${data.contractNo})가 발행되어 모바일 견적서에 표시됩니다.`);
+    await loadEcontractsData(true);
+  });
+}
+
+function buildSamplePaymentHtmlClient(cType, ec) {
+  const extraNotice = String(ec.extraNotice || '').trim();
+  let lines = '';
+  if (cType === 'rental') {
+    lines = `<div class="ftc-pay-line">- 계약 방식 : <b>렌탈 계약</b></div>
+      <div class="ftc-pay-line">- 선납금 : <b>${won(ec.rentalUpfront ?? 8200000)}</b></div>
+      <div class="ftc-pay-line">- 월 렌탈료 : <b>${won(ec.rentalMonthly ?? 111000)}</b></div>
+      <div class="ftc-pay-line">- 렌탈기간 : <b>${Number(ec.rentalMonths || 60)}개월</b></div>`;
+  } else if (cType === 'green') {
+    lines = `<div class="ftc-pay-line">- 계약 방식 : <b>그린리모델링 (정부 이자지원 사업)</b></div>
+      <div class="ftc-pay-line">- 공사 비용은 금융사로부터 (주)라이프앤조이가 수령함 (공사 완료 증빙 후)</div>
+      <div class="ftc-pay-line">- 고객은 금융사에 매달 공사 할부금 상환</div>
+      <div class="ftc-pay-line">- <b>계약 시 고객이 납부할 금액은 없음.</b></div>`;
+  } else {
+    lines = `<div class="ftc-pay-line">- 계약 방식 : <b>일시불 계약</b></div>
+      <div class="ftc-pay-line">- 지급조건 : 선금 <b>${won(ec.depositAmount)}</b> / 잔금 <b>${won(ec.balanceAmount)}</b></div>`;
+  }
+  return `<div class="ftc-pay-box">
+    <div><b>총 공사금액 : ${won(ec.totalAmount)}</b> (부가가치세 포함)</div>
+    ${lines}
+    <div class="ftc-pay-guide">
+      <div class="ftc-pay-guide-title">[안내사항]</div>
+      <div>- 납부계좌번호 : <b>(KB국민) 421701-04-286350 / (주)라이프앤조이</b></div>
+      ${extraNotice ? `<div>- ${esc(extraNotice).replace(/\r?\n/g, '<br>- ')}</div>` : ''}
+      <div style="text-align:right;font-style:italic;margin-top:4px">*현금영수증 발행 가능합니다.</div>
+    </div>
+  </div>`;
+}
+
+function buildSampleEcontractFromTemplate(tpl, contractType = 'lump_sum') {
+  const today = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
+  const sampleBase = {
+    contractNo: `EC-${today.replace(/-/g, '')}-0001`,
+    templateName: tpl?.name || '실내건축·창호 공사 표준계약서 (공정위 제10079호)',
+    contractType,
+    customerName: '홍길동',
+    customerPhone: '010-1234-5678',
+    address: '경기도 하남시 덕풍동로 111-21, 101동 1001호',
+    totalAmount: 13200000,
+    depositAmount: 6600000,
+    balanceAmount: 6600000,
+    rentalUpfront: 8200000,
+    rentalMonthly: 111000,
+    rentalMonths: 60,
+    extraNotice: '',
+    contractDate: today,
+    scheduledDate: '2026-12-20 (협의 확정)',
+    specialTerms: tpl?.defaultSpecialTerms || '',
+    signedAt: '',
+    signedByName: '홍길동',
+    signatureDataUrl: ''
+  };
+  const sampleVars = {
+    '{{고객명}}': sampleBase.customerName,
+    '{{연락처}}': sampleBase.customerPhone,
+    '{{시공주소}}': sampleBase.address,
+    '{{계약번호}}': sampleBase.contractNo,
+    '{{견적번호}}': '900000-006934-024-001',
+    '{{상품명}}': contractType === 'green' ? 'KCC 홈씨씨 그린리모델링 창호' : 'KCC 홈씨씨 창호',
+    '{{계약금액}}': '13,200,000원',
+    '{{선금}}': '6,600,000원',
+    '{{잔금}}': '6,600,000원',
+    '{{계약일자}}': today,
+    '{{시공예정일}}': sampleBase.scheduledDate,
+    '{{특약사항}}': esc(tpl?.defaultSpecialTerms || '별도 특약사항 없음').replace(/\r?\n/g, '<br>'),
+    '{{파트너명}}': '주식회사 라이프앤조이',
+    '{{계약방식상세}}': buildSamplePaymentHtmlClient(contractType, sampleBase)
+  };
+  const rawBody = String(tpl?.body || '').includes('제12조') ? tpl.body : FULL_FTC_STANDARD_BODY_CLIENT;
+  let rendered = String(rawBody || '');
+  for (const [k, v] of Object.entries(sampleVars)) {
+    rendered = rendered.split(k).join(v);
+  }
+  return { ...sampleBase, renderedBodyHtml: rendered };
+}
+
+function openTemplateMobilePreviewDialog(tplId, contractType = 'lump_sum') {
+  const tpl = getEffectiveEcontractTemplates().find(t => t.id === tplId);
+  if (!tpl) return toast('양식을 찾을 수 없습니다.');
+  const sample = buildSampleEcontractFromTemplate(tpl, contractType);
+  const typeLabel = contractType === 'rental' ? '렌탈' : contractType === 'green' ? '그린리모델링' : '일시불';
+  const condLbl = contractType === 'rental' ? '렌탈 납부 조건' : contractType === 'green' ? '납부 조건' : '선금 / 잔금';
+  const condVal = contractType === 'rental'
+    ? '<div style="line-height:1.45"><div>선납금 8,200,000원</div><div>월렌탈료 111,000원 (60개월)</div></div>'
+    : contractType === 'green'
+    ? '계약 시 납부금액 없음'
+    : '<div style="line-height:1.45"><div>선금 6,600,000원</div><div>잔금 6,600,000원</div></div>';
+
+  const body = `
+    <div class="dialog-body" style="background:#eef2f6;display:flex;flex-direction:column;align-items:center;gap:12px;padding:16px 12px">
+      <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center" id="mob-prev-type-tabs">
+        ${[['lump_sum', '일시불 보기'], ['rental', '렌탈 보기'], ['green', '그린리모델링 보기']].map(([k, lbl]) => `
+          <button type="button" class="btn sm ${contractType === k ? 'primary' : 'soft'}" data-ctype="${k}">${lbl}</button>
+        `).join('')}
+      </div>
+      <div style="width:100%;max-width:400px;background:#fff;border:1px solid #cbd5e1;border-radius:24px;box-shadow:0 16px 40px rgba(15,23,42,0.14);overflow:hidden">
+        <div style="background:linear-gradient(135deg,#17243c 0%,#243757 100%);color:#fff;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;font-size:12px">
+          <div style="display:flex;align-items:center;gap:8px">
+            <span style="background:#fff;padding:3px 7px;border-radius:6px;display:inline-flex;align-items:center"><img src="/assets/econtract/kcc-homecc-logo.png" alt="KCC Homecc" style="height:14px;width:auto"></span>
+            <span style="font-weight:700">전자계약서</span>
+          </div>
+          <span style="background:rgba(255,255,255,0.16);padding:2px 9px;border-radius:999px;font-size:10.5px">${typeLabel}</span>
+        </div>
+        <div style="padding:16px">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+            <span style="font-size:10.5px;font-weight:800;color:#e96c23;letter-spacing:0.06em">공정거래위원회 표준약관 제10079호</span>
+          </div>
+          <h4 style="margin:0 0 4px;font-size:16.5px;font-weight:800;color:#0f172a">${esc(sample.templateName)}</h4>
+          <p style="margin:0 0 12px;font-size:12px;color:#64748b">계약 내용을 꼼꼼히 확인하신 후 하단에 전자서명을 진행해 주세요.</p>
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:10px;margin-bottom:12px;font-size:11px">
+            <div><span style="color:#64748b;display:block">계약번호 · 방식</span><strong style="color:#0f172a">${esc(sample.contractNo)} (${typeLabel})</strong></div>
+            <div><span style="color:#64748b;display:block">총 공사금액</span><strong style="color:#0f172a">${won(sample.totalAmount)}</strong></div>
+            <div><span style="color:#64748b;display:block">${condLbl}</span><strong style="color:#0f172a">${condVal}</strong></div>
+          </div>
+          <div style="max-height:340px;overflow-y:auto;border:1px solid #dbe2ea;border-radius:14px;padding:14px;font-size:12px;line-height:1.65;color:#334155;background:#fff;margin-bottom:12px;box-shadow:inset 0 1px 4px rgba(15,23,42,0.04)">
+            <style>
+              .ec-mob-preview .ftc-logo-pair { display:flex; align-items:center; justify-content:space-between; margin-bottom:8px; }
+              .ec-mob-preview .kcc-contract-logo { height:20px; width:auto; }
+              .ec-mob-preview img.ftc-logo-img { height:30px; width:auto; }
+              .ec-mob-preview .ftc-mobile-header { text-align:center; border-bottom:1.5px solid #e2e8f0; padding-bottom:10px; margin-bottom:10px; }
+              .ec-mob-preview .ftc-std-badge { font-size:10.5px; color:#475569; font-weight:700; }
+              .ec-mob-preview .ftc-mobile-header h3 { margin:3px 0 0; font-size:14.5px; color:#0f172a; font-weight:800; }
+              .ec-mob-preview h4 { margin:11px 0 4px; font-size:12.5px; color:#0f172a; font-weight:800; }
+              .ec-mob-preview p { margin:2px 0 6px; }
+              .ec-mob-preview ul, .ec-mob-preview ol { margin:4px 0 6px; padding-left:16px; }
+              .ec-mob-preview .ftc-pay-box { background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:9px 11px; margin-top:4px; }
+              .ec-mob-preview .ftc-pay-guide { margin-top:6px; padding-top:6px; border-top:1px dashed #cbd5e1; font-size:11px; color:#475569; }
+              .ec-mob-preview .ftc-notice-box { margin:10px 0; padding:8px 10px; border:1.5px solid #334155; border-radius:8px; background:#f8fafc; font-size:11px; }
+              .ec-mob-preview .ftc-party { background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:9px 11px; margin-top:8px; font-size:11.5px; }
+              .ec-mob-preview .ftc-inline-seal { width:34px; height:34px; vertical-align:middle; margin-left:6px; }
+            </style>
+            <div class="ec-mob-preview">${sample.renderedBodyHtml}</div>
+          </div>
+          <div style="background:#fff7f1;border:1px solid #fed7aa;border-radius:10px;padding:9px 11px;font-size:11.5px;color:#1f2937;margin-bottom:10px">
+            ☑ [필수] 위 표준계약서의 시공 범위, 결제 조건, 품질보증 및 특약사항을 모두 확인하였으며 이에 동의합니다.
+          </div>
+          <div style="border:1.5px dashed #cbd5e1;border-radius:10px;background:#f8fafc;height:70px;display:grid;place-items:center;font-size:11.5px;color:#94a3b8;margin-bottom:10px">
+            고객 자필 전자서명 영역
+          </div>
+          <div style="background:#e96c23;color:#fff;text-align:center;padding:11px;border-radius:10px;font-weight:700;font-size:13px">
+            동의하고 전자서명 완료하기 →
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="dialog-footer">
+      <button type="button" class="btn soft" id="tpl-mob-to-pdf-btn">PDF 다운로드 화면 미리보기</button>
+      ${btn('닫기', 'close', '', 'primary')}
+    </div>
+  `;
+
+  openDialog(
+    '모바일 계약서 화면 미리보기',
+    body,
+    '',
+    'wide',
+    `${esc(tpl.name)} · 고객 스마트폰 실제 노출 예시 (${typeLabel})`
+  );
+  $$('#mob-prev-type-tabs button').forEach(b => {
+    b.addEventListener('click', () => openTemplateMobilePreviewDialog(tplId, b.dataset.ctype));
+  });
+  $('#tpl-mob-to-pdf-btn')?.addEventListener('click', () => {
+    openAdminEcontractPdfWindow(sample);
+  });
+}
+
+async function openEcontractSmsPreviewDialog(contractNos) {
+  const nos = (Array.isArray(contractNos) ? contractNos : []).filter(Boolean);
+  if (!nos.length) return toast('문자를 발송할 전자계약을 선택해 주세요.');
+
+  const res = await apiFetch('/api/contracts/econtracts', {
+    method: 'POST',
+    body: { mode: 'preview_sms', contractNos: nos }
+  });
+  const data = await res.json().catch(() => ({}));
+  const previews = Array.isArray(data.previews) ? data.previews : [];
+  if (!res.ok || !previews.length) {
+    return toast(data.error || '문자 미리보기를 불러오지 못했습니다.');
+  }
+
+  let activeIdx = 0;
+  const isSingle = previews.length === 1;
+
+  const renderModal = () => {
+    const cur = previews[activeIdx] || previews[0];
+    const chipsHtml = !isSingle
+      ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px" id="ec-sms-chips">
+          ${previews.map((p, i) => `<button type="button" class="btn sm ${i === activeIdx ? 'primary' : 'soft'}" data-idx="${i}">${esc(p.customerName)} (${esc(p.contractTypeLabel)})</button>`).join('')}
+        </div>`
+      : '';
+
+    const msgLen = String(cur.message || '').length;
+    const body = `
+      <div class="dialog-body" style="display:flex;flex-direction:column;gap:12px;flex:1;min-height:0">
+        <div style="background:linear-gradient(135deg,#f8fafc 0%,#eff6ff 100%);border:1px solid #dbeafe;border-radius:12px;padding:12px 14px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;flex-shrink:0">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            <span class="badge blue">LMS 안내문자</span>
+            <b style="font-size:13.5px;color:#0f172a">${isSingle ? esc(cur.customerName) : `${esc(cur.customerName)} 외 ${previews.length - 1}명`}</b>
+            <input class="input" type="tel" id="ec-sms-phone-input" value="${esc(cur.customerPhone || '')}" placeholder="010-0000-0000" aria-label="수신 휴대폰 번호" style="width:155px;padding:6px 10px;font-size:13px;font-weight:700;background:#fff">
+            <span class="badge gray">${esc(cur.contractTypeLabel || '일시불')}</span>
+          </div>
+          <span id="ec-sms-char-count" style="font-size:12px;font-weight:700;color:#475569">${msgLen}자 · 발송 가능</span>
+        </div>
+        ${chipsHtml}
+        <div style="display:grid;grid-template-columns:1.05fr 0.95fr;gap:14px;align-items:stretch;flex:1;min-height:0">
+          <div class="field" style="margin:0;display:flex;flex-direction:column;min-height:0">
+            <label for="ec-sms-edit-area" style="display:flex;justify-content:space-between;align-items:center">
+              <span>${isSingle ? '발송 문구 (직접 수정 가능)' : `${esc(cur.customerName)} 고객님 발송 문구`}</span>
+              <small style="color:#64748b;font-weight:500">서명 링크 자동 포함</small>
+            </label>
+            <textarea class="textarea" id="ec-sms-edit-area" ${isSingle ? '' : 'readonly'} style="flex:1;min-height:360px;font-size:12.5px;line-height:1.68;padding:14px;border-radius:12px;resize:none">${esc(cur.message)}</textarea>
+          </div>
+          <div style="background:#e2e8f0;border:1px solid #cbd5e1;border-radius:20px;padding:12px;display:flex;flex-direction:column;min-height:0">
+            <div style="background:#ffffff;border-radius:16px;box-shadow:0 8px 24px rgba(15,23,42,0.1);display:flex;flex-direction:column;flex:1;min-height:0;overflow:hidden">
+              <div style="background:#17243c;color:#fff;padding:10px 14px;display:flex;justify-content:space-between;align-items:center;font-size:12px;flex-shrink:0">
+                <div style="display:flex;align-items:center;gap:6px">
+                  <span style="width:8px;height:8px;border-radius:50%;background:#34d399;display:inline-block"></span>
+                  <b>KCC홈씨씨 · 문자메시지</b>
+                </div>
+                <span style="font-size:11px;opacity:0.8">LMS</span>
+              </div>
+              <div style="padding:14px;background:#f8fafc;flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:8px">
+                <div style="text-align:center;font-size:10.5px;color:#94a3b8">오늘 · 고객 휴대폰 수신 화면</div>
+                <div id="ec-sms-bubble" style="background:#ffffff;border:1px solid #e2e8f0;border-radius:14px 14px 14px 4px;padding:14px;font-size:12.5px;line-height:1.65;color:#1e293b;white-space:pre-wrap;word-break:break-word;box-shadow:0 2px 8px rgba(15,23,42,0.05)">${esc(cur.message)}</div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="notice-text" style="margin:0;flex-shrink:0">발송하기를 누르면 고객 휴대폰으로 전자계약 안내 문자가 즉시 전송되며, 발송 결과는 전자계약 리스트에 기록됩니다.</div>
+      </div>
+      <div class="dialog-footer">
+        ${btn('취소', 'close')}
+        <button type="button" class="btn primary" id="ec-sms-confirm-send">${icon('send')}문자 발송하기 (${previews.length}건)</button>
+      </div>
+    `;
+
+    openDialog(
+      '전자계약 안내 문자 미리보기 및 발송',
+      body,
+      '',
+      'wide',
+      '발송 전 고객에게 전달될 실제 문자 내용을 확인하세요.'
+    );
+
+    const editEl = $('#ec-sms-edit-area');
+    const bubbleEl = $('#ec-sms-bubble');
+    const countEl = $('#ec-sms-char-count');
+    const phoneEl = $('#ec-sms-phone-input');
+    if (phoneEl) {
+      phoneEl.addEventListener('input', () => {
+        if (previews[activeIdx]) {
+          previews[activeIdx].customerPhone = phoneEl.value.trim();
+        }
+      });
+    }
+    if (isSingle && editEl && bubbleEl) {
+      editEl.addEventListener('input', () => {
+        bubbleEl.textContent = editEl.value;
+        if (countEl) countEl.textContent = `${editEl.value.length}자 · 발송 가능`;
+      });
+    }
+    $$('#ec-sms-chips button').forEach(b => {
+      b.addEventListener('click', () => {
+        activeIdx = Number(b.dataset.idx || 0);
+        renderModal();
+      });
+    });
+    $('#ec-sms-confirm-send')?.addEventListener('click', async () => {
+      const btnEl = $('#ec-sms-confirm-send');
+      if (btnEl) btnEl.disabled = true;
+      const phoneOverrides = Object.fromEntries(
+        previews.map(p => [p.contractNo, String(p.customerPhone || '').trim()])
+      );
+      const sendRes = await apiFetch('/api/contracts/econtracts', {
+        method: 'POST',
+        body: {
+          mode: 'send_sms',
+          contractNos: nos,
+          phoneOverrides,
+          ...(isSingle && editEl ? { customMessage: editEl.value } : {})
+        }
+      });
+      const sendData = await sendRes.json().catch(() => ({}));
+      if (btnEl) btnEl.disabled = false;
+      if (!sendRes.ok) {
+        return toast(sendData.error || '문자 발송에 실패했습니다.');
+      }
+      closeDialog();
+      toast(`전자계약 안내 문자 ${sendData.sentCount || 0}건을 발송했습니다.${sendData.failCount ? ` (실패 ${sendData.failCount}건)` : ''}`);
+      await loadEcontractsData(true);
+    });
+  };
+
+  renderModal();
+}
+
+function openViewEcontractDialog(contractNo) {
+  const ec = (econtractList || []).find(x => x.contractNo === contractNo);
+  if (!ec) return toast('계약서를 찾을 수 없습니다.');
+  const isSigned = ec.status === 'signed' || ec.status === 'completed';
+  const cType = ec.contractType || 'lump_sum';
+  const typeLabel = cType === 'rental' ? '렌탈' : cType === 'green' ? '그린리모델링' : '일시불';
+  const payText = cType === 'rental'
+    ? `선납 ${won(ec.rentalUpfront ?? ec.depositAmount ?? 0)} · 월 ${won(ec.rentalMonthly ?? 0)} (${Number(ec.rentalMonths || 60)}개월)`
+    : cType === 'green'
+    ? '계약 시 납부금액 없음'
+    : `선금 ${won(ec.depositAmount)} / 잔금 ${won(ec.balanceAmount)}`;
+
+  const body = `
+    <div class="dialog-body" style="display:flex;flex-direction:column;gap:12px;flex:1;min-height:0">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;padding:12px 14px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;font-size:13px;flex-shrink:0">
+        <div><b>고객:</b> ${esc(ec.customerName)} (${esc(ec.customerPhone)})</div>
+        <div><b>[${typeLabel}] 총액:</b> ${won(ec.totalAmount)} <span style="color:#64748b">(${payText})</span></div>
+        <div>${isSigned ? `<span class="badge green">서명 완료 · ${esc(ec.signedAt)}</span>` : '<span class="badge orange">고객 서명 대기중</span>'}</div>
+      </div>
+      <div style="flex:1;min-height:0;max-height:calc(100vh - 240px);overflow-y:auto;border:1px solid #dbe2ea;border-radius:12px;padding:18px;background:#fff;font-size:13px;line-height:1.68;color:#334155">
+        <style>
+          .ec-view-doc .ftc-logo-pair { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:10px; }
+          .ec-view-doc .kcc-contract-logo { height:24px; width:auto; object-fit:contain; }
+          .ec-view-doc img.ftc-logo-img { height:36px; width:auto; object-fit:contain; }
+          .ec-view-doc .ftc-mobile-header { text-align:center; border-bottom:1.5px solid #e2e8f0; padding-bottom:12px; margin-bottom:14px; }
+          .ec-view-doc .ftc-std-badge { font-size:11.5px; color:#475569; font-weight:700; }
+          .ec-view-doc .ftc-mobile-header h3 { margin:4px 0 0; font-size:17px; color:#0f172a; font-weight:800; }
+          .ec-view-doc h4 { margin:14px 0 5px; font-size:13.5px; color:#0f172a; font-weight:800; }
+          .ec-view-doc p { margin:3px 0 8px; }
+          .ec-view-doc ul, .ec-view-doc ol { margin:4px 0 8px; padding-left:18px; }
+          .ec-view-doc .ftc-pay-box { background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:10px 12px; margin-top:4px; }
+          .ec-view-doc .ftc-pay-guide { margin-top:8px; padding-top:8px; border-top:1px dashed #cbd5e1; font-size:12px; color:#475569; }
+          .ec-view-doc .ftc-pay-guide-title { font-weight:700; color:#0f172a; margin-bottom:2px; }
+          .ec-view-doc .ftc-notice-box { margin:14px 0; padding:10px 12px; border:1.5px solid #334155; border-radius:8px; background:#f8fafc; font-size:12px; }
+          .ec-view-doc .ftc-parties-box { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:12px; }
+          .ec-view-doc .ftc-party { background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:10px 12px; font-size:12.5px; line-height:1.6; }
+          .ec-view-doc .ftc-ceo-seal-line { display:flex; align-items:center; gap:8px; margin-top:4px; }
+          .ec-view-doc .ftc-inline-seal { width:44px; height:44px; object-fit:contain; }
+        </style>
+        <div class="ec-view-doc">${ec.renderedBodyHtml || ''}</div>
+      </div>
+      ${isSigned && ec.signatureDataUrl ? `
+        <div style="border:1px solid #a7f3d0;background:#ecfdf5;border-radius:10px;padding:12px;display:flex;align-items:center;justify-content:space-between;gap:12px">
+          <div>
+            <div style="font-weight:700;color:#065f46">계약자 전자서명 확인</div>
+            <div style="font-size:12px;color:#047857">${esc(ec.signedByName || ec.customerName)} · ${esc(ec.signedAt)}</div>
+          </div>
+          <img src="${esc(ec.signatureDataUrl)}" alt="고객 서명" style="max-height:70px;background:#fff;border:1px solid #d1fae5;border-radius:6px;padding:4px">
+        </div>
+      ` : ''}
+    </div>
+    <div class="dialog-footer">
+      <button type="button" class="btn soft" id="admin-ec-pdf-btn">공정위 표준계약서 PDF 저장 / 인쇄</button>
+      ${btn('닫기', 'close', '', 'primary')}
+    </div>
+  `;
+
+  openDialog(
+    esc(ec.templateName || '시공 전자계약서'),
+    body,
+    '',
+    '',
+    `계약번호 ${esc(ec.contractNo)} · ${esc(ec.customerName)} 고객`
+  );
+
+  $('#admin-ec-pdf-btn')?.addEventListener('click', () => openAdminEcontractPdfWindow(ec));
+}
+
+function openAdminEcontractPdfWindow(ec) {
+  if (!ec) return;
+  const origin = window.location.origin;
+  const sigHtml = ec.signatureDataUrl
+    ? `<img src="${ec.signatureDataUrl}" alt="소비자 전자서명" style="max-height:50px;vertical-align:middle;margin-left:8px;border-bottom:1px solid #94a3b8">`
+    : `<span style="margin-left:20px;color:#64748b">(인)</span>`;
+  const signedDateText = ec.signedAt ? ec.signedAt.slice(0, 10) : (ec.contractDate || '');
+  const cType = ec.contractType || 'lump_sum';
+  const typeLabel = cType === 'rental' ? '렌탈 계약' : cType === 'green' ? '그린리모델링 (정부 이자지원)' : '일시불 계약';
+  const payConditionHtml = cType === 'rental'
+    ? `선납금 <b>${won(ec.rentalUpfront ?? ec.depositAmount ?? 0)}</b> · 월 렌탈료 <b>${won(ec.rentalMonthly ?? 0)}</b> · 렌탈기간 <b>${Number(ec.rentalMonths || 60)}개월</b>`
+    : cType === 'green'
+    ? `<div>• 공사 비용은 금융사로부터 (주)라이프앤조이가 수령함 (공사 완료 증빙 후)</div><div>• 고객은 금융사에 매달 공사 할부금 상환</div><div>• <b>계약 시 고객이 납부할 금액은 없음.</b></div>`
+    : `선금 <b>${won(ec.depositAmount)}</b> / 잔금 <b>${won(ec.balanceAmount)}</b>`;
+  const extraGuideHtml = ec.extraNotice
+    ? `<div style="margin-top:3px">- ${esc(ec.extraNotice).replace(/\r?\n/g, '<br>- ')}</div>`
+    : '';
+  const html = `<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>실내건축·창호 공사 표준계약서 (${esc(ec.contractNo || '')})</title>
+<style>
+  @page { size: A4; margin: 15mm 17mm; }
+  * { box-sizing: border-box; }
+  body { font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif; color: #1e293b; margin: 0; padding: 0; background: #e2e8f0; line-height: 1.78; font-size: 9.8pt; }
+  .toolbar { position: sticky; top: 0; z-index: 20; background: #17243c; color: #fff; padding: 10px 20px; display: flex; justify-content: space-between; align-items: center; gap: 10px; box-shadow: 0 2px 10px rgba(0,0,0,0.15); }
+  .toolbar button { border: 0; border-radius: 8px; padding: 8px 14px; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+  .btn-pdf { background: #e96c23; color: #fff; }
+  .btn-close { background: rgba(255,255,255,0.16); color: #fff; }
+  .sheet { width: 210mm; min-height: 297mm; margin: 16px auto; background: #fff; padding: 15mm 17mm; box-shadow: 0 8px 28px rgba(15,23,42,0.12); }
+  .page-break { page-break-before: always; break-before: page; }
+  .doc-head { display: flex; justify-content: space-between; align-items: center; border-bottom: 2.5px solid #17243c; padding-bottom: 12px; margin-bottom: 16px; gap: 12px; }
+  .doc-brand-left { min-width: 115px; }
+  .doc-brand-left img { height: 24px; width: auto; display: block; }
+  .doc-title-wrap { flex: 1; text-align: center; }
+  .doc-title-wrap h1 { margin: 0 0 8px; font-size: 17.5pt; font-weight: 800; color: #0f172a; letter-spacing: -0.02em; }
+  .doc-title-wrap p { margin: 2px 0; font-size: 8.8pt; color: #475569; line-height: 1.6; }
+  .doc-contract-no { font-weight: 700; color: #1e293b !important; margin-top: 4px !important; }
+  .ftc-box { min-width: 115px; text-align: right; }
+  .ftc-box img { height: 42px; width: auto; display: inline-block; }
+  .article-block { margin-bottom: 16px; page-break-inside: avoid; break-inside: avoid; }
+  .article-block h4 { margin: 0 0 6px; font-size: 10.2pt; font-weight: 800; color: #0f172a; }
+  .article-block p, .article-block li { margin: 4px 0; font-size: 9.4pt; color: #334155; line-height: 1.75; }
+  .article-block ol, .article-block ul { margin: 3px 0 5px; padding-left: 18px; }
+  .contract-table { width: 100%; border-collapse: collapse; margin: 6px 0 8px; font-size: 9.2pt; }
+  .contract-table th, .contract-table td { border: 1px solid #cbd5e1; padding: 7px 10px; text-align: left; vertical-align: top; }
+  .contract-table th { width: 22%; background: #f8fafc; color: #0f172a; font-weight: 700; }
+  .contract-table td { background: #fff; color: #1e293b; }
+  .guide-box { background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 6px; padding: 8px 11px; margin-top: 6px; font-size: 9pt; color: #334155; }
+  .notice-box { border: 1.5px solid #17243c; border-radius: 6px; padding: 10px 14px; margin: 14px 0; font-size: 9.1pt; background: #f8fafc; page-break-inside: avoid; break-inside: avoid; }
+  .closing-line { margin: 14px 0 14px; font-size: 9.6pt; font-weight: 700; text-align: center; color: #0f172a; }
+  .parties { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 8px; page-break-inside: avoid; break-inside: avoid; }
+  .party-box { border: 1px solid #cbd5e1; border-radius: 8px; padding: 12px 14px; background: #fcfcfd; font-size: 9.2pt; line-height: 1.7; }
+  .party-box h5 { margin: 0 0 6px; padding-bottom: 5px; border-bottom: 1px solid #e2e8f0; font-size: 10.2pt; font-weight: 800; color: #17243c; }
+  .seal-row { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+  .seal-img { width: 52px; height: 52px; object-fit: contain; }
+  .appendix-title { font-size: 13pt; font-weight: 800; border-bottom: 2px solid #17243c; padding-bottom: 6px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; color: #0f172a; }
+  .appendix-title span { font-size: 9pt; font-weight: 500; color: #64748b; }
+  .appendix-img { width: 100%; max-height: 245mm; object-fit: contain; border: 1px solid #e2e8f0; display: block; margin: 0 auto; }
+  @media print { body { background: #fff; } .toolbar { display: none !important; } .sheet { width: auto; min-height: auto; margin: 0; padding: 0; box-shadow: none; } }
+</style></head><body>
+  <div class="toolbar no-print"><span>실내건축·창호 공사 표준계약서 (${esc(ec.contractNo || '')})</span><div style="display:flex;gap:8px"><button type="button" class="btn-pdf" onclick="window.print()">PDF로 저장 / 인쇄</button><button type="button" class="btn-close" onclick="window.close()">닫기</button></div></div>
+  <div class="sheet">
+    <div class="doc-head">
+      <div class="doc-brand-left"><img src="${origin}/assets/econtract/kcc-homecc-logo.png" alt="KCC Homecc"></div>
+      <div class="doc-title-wrap"><h1>실내건축·창호 공사 표준계약서</h1><p>공정거래위원회 표준약관 제10079호 (2018. 3. 21. 제정)</p><p class="doc-contract-no">계약번호 ${esc(ec.contractNo || '-')}</p></div>
+      <div class="ftc-box"><img src="${origin}/assets/econtract/ftc-logo.png" alt="공정거래위원회"></div>
+    </div>
+    <div class="article-block"><h4>제1조(목적)</h4><p>이 계약서는 실내건축·창호 공사를 의뢰한 소비자와 시공업자 사이에 체결된 공사 계약상의 권리·의무 및 책임에 관한 사항을 규정함을 목적으로 한다.</p></div>
+    <div class="article-block"><h4>제2조(계약서 제공·설명 의무)</h4><p>"시공업자"는 계약체결 시 소비자에게 상호 및 대표자 성명, 영업소재지 주소("소비자"의 불만을 처리할 수 있는 곳의 주소 포함)를 기재한 본 계약서, 공사면허 등을 소비자에게 제공하고 다음 각 호의 규정을 "소비자"가 이해할 수 있도록 설명하여야 한다.</p><ol><li>시공장소 및 공사일정</li><li>공사비(계약금, 중도금, 잔금) 및 지급방법</li><li>공사의 범위 및 공사의 내역</li><li>연체료 및 지체보상금</li><li>계약보증 및 해제, 위약금</li><li>공사의 변경, 양도양수, 하자보수</li></ol></div>
+    <div class="article-block">
+      <h4>제3조(계약내용)</h4>
+      <table class="contract-table">
+        <tr><th>① 시공 장소</th><td><b>${esc(ec.address || '현장 확인 후 기재')}</b></td></tr>
+        <tr><th>② 공사일정</th><td><b>${esc(ec.scheduledDate || '별도 협의')}</b><br><small style="color:#64748b">※ 단, 아파트 입주예정일 지연 등 부득이한 사정이 발생한 경우 "소비자"와 "시공업자"는 합의하여 공사 완공일자를 조정할 수 있다.</small></td></tr>
+        <tr><th>③ 총 공사금액</th><td><b style="font-size:10.5pt;color:#0f172a">${won(ec.totalAmount)}</b> (부가가치세 포함)</td></tr>
+        <tr><th>계약 방식</th><td><b>${typeLabel}</b></td></tr>
+        <tr><th>결제 조건</th><td>${payConditionHtml}</td></tr>
+        <tr><th>안내사항</th><td><div>- 납부계좌번호 : <b>(KB국민) 421701-04-286350 / (주)라이프앤조이</b></div>${extraGuideHtml}<div style="text-align:right;font-style:italic;color:#64748b;margin-top:2px">*현금영수증 발행 가능합니다.</div></td></tr>
+      </table>
+      <p>④ "시공업자"는 제3조 제3항의 공사금액을 원자재 가격 상승 등을 이유로 인상할 수 없다.<br>⑤ 공사의 범위 및 공사의 내역 : "시공업자"는 "소비자"가 쉽게 이해할 수 있도록 소비자에게 공사의 범위와 물량, 시공자재의 제품, 규격 등을 기재한 별도의 내역서(모바일 최종견적서)를 제출하여야 한다.<br>⑥ 창호 공사의 경우에는 시공자재의 제품명(제조사), 제품색상, 유리두께, 유리색상 등을 구체적으로 기재한다.</p>
+    </div>
+    <div class="article-block"><h4>제4조("시공업자"의 의무)</h4><p>① "시공업자"는 제3조의 계약내용을 준수하여 공사를 완료하여야 한다.<br>② "시공업자"는 공사완료 후 당초 설계서에 의한 공사내용이 계약내용과 이상이 없음을 "소비자"에게 확인시켜야 한다.<br>③ "시공업자"는 제10조 규정에 따라 하자보수의 책임을 진다.</p></div>
+    <div class="article-block"><h4>제5조("소비자"의 의무)</h4><p>① "소비자"는 제3조 제3항의 공사금액을 정해진 기일에 "시공업자"에게 지급하여야 한다.<br>② "소비자"는 공사금액을 지급함에 있어 하자가 발견되었을 경우 "소비자"는 하자의 보수나 하자보수에 갈음하는 금액을 "시공업자"에게 청구할 수 있으며, 이를 청구한 경우 "소비자"는 "시공업자"가 하자를 보수하거나 하자보수에 갈음하는 금액을 지급할 때까지 그에 상응하는 공사금액의 지급을 거절할 수 있다.</p></div>
+    <div class="article-block"><h4>제6조(지연배상)</h4><p>① "소비자"가 공사금액의 지급을 지연한 경우 "소비자"는 연체일로부터 실제 지급일까지 (18)%의 연체이율을 적용한 지연손해금을 "시공업자"에게 지급하여야 한다. 다만, 연체이율은 시중은행 일반자금 대출의 연체이율 범위내에서 정하도록 한다.<br>② "시공업자"가 계약서에서 정한 공사완료 일자를 준수하지 않을 경우 "시공업자"는 "소비자"가 공사완료 이전까지 지급한 금액에 대하여 공사지연일로부터 최종 공사완공일까지 기간에 전항의 연체이율을 적용한 지연손해금을 "소비자"에게 지급하여야 한다.</p></div>
+    <div class="article-block"><h4>제7조(계약해제 및 위약금)</h4><p>① "소비자" 또는 "시공업자"는 다음 각 호의 어느 하나에 해당하는 경우 상대방에게 서면으로 즉시 계약을 해제할 수 있다.<br>가) "시공업자"의 책임 있는 사유로 공사완료일 내에 공사를 완성할 가능성이 없음이 명백한 경우<br>나) "소비자" 또는 "시공업자"가 계약조건을 위반하여 그 위반으로 계약의 목적을 달성할 수 없을 경우<br>② "소비자"는 "시공업자"가 정당한 사유 없이 착공을 지연한 경우 상당한 기간을 정하여 서면으로 계약의 이행을 최고한 후 동 기간 내에 계약이 이행되지 아니한 때 계약을 해제할 수 있다.<br>③ "소비자" 또는 "시공업자"의 귀책사유로 계약이 해제된 경우 "소비자" 또는 "시공업자"는 다음 각 호의 규정에 의한 위약금을 상대방에게 지급하여야 한다.<br>가) 계약 또는 계약 후 실측만 한 경우 : 총 공사금액의 ( 5 )% (단, 총 공사금액의 10%를 초과할 수 없음)<br>나) 제작 또는 공사에 착수한 경우 : 실 손해액 배상</p></div>
+    <div class="article-block"><h4>제8조(공사변경)</h4><p>① "시공업자"는 공사의 설계 및 자재변경 등으로 인하여 계약한 제품의 공급이 불가능할 경우 변경 시공할 내역을 "소비자"에게 통보하고, "소비자"와 협의한 후 동질·동가의 제품으로 시공할 수 있다. 다만, 이를 이유로 제3조 3항의 공사금액을 인상할 수 없다.<br>② "소비자"의 사정에 의하여 공사내용이 변경되는 경우 "소비자"와 "시공업자"는 협의하여 변경할 수 있고, 공사내용의 변경으로 발생하는 추가비용은 "소비자"가 지급한다.</p></div>
+    <div class="article-block"><h4>제9조(양도양수)</h4><p>① "소비자"는 매매 등 계약의 이행에 영향을 미치는 사유가 발생하였을 때에는 "시공업자"에게 서면으로 통지하여야 한다.<br>② "소비자"의 건축물에 대한 매매 등 소유권 이전이 발생한 경우 "소비자"와 "시공업자"는 본 계약이 소유권을 이전받는 자에게 승계되도록 노력하여야 한다. 다만, 본 계약이 승계되지 아니한 경우 "소비자" 또는 "시공업자"는 계약을 해제할 수 있고 "소비자"는 제7조 제2항에 따른 위약금을 "시공업자"에게 지급하여야 한다.</p></div>
+    <div class="article-block"><h4>제10조(하자보수)</h4><p>① "시공업자"는 공사완료 후, 균열, 누수, 파손 등의 하자가 발생하였을 때 다음 각 호에 해당하는 기간(이하 '무상 수리기간')에는 무상 수리를 해주어야 한다. 다만 무상 수리기간 중 "소비자"의 사용상 부주의로 하자가 발생하여 "소비자"가 "시공업자"에게 수리를 청구한 경우, "시공업자"는 수리에 응하되 그 비용은 "소비자"가 부담한다.<br>가) 실내건축 공사 : 공사 종료 후 1년 이내<br>나) 창호 공사 : 공사 종료 후 2년 이내(유리는 1년)<br>② "시공업자"는 무상 수리기간이 지난 후 발생한 하자에 대하여 "소비자"가 수리를 요청하는 경우 "소비자"의 비용 부담으로 유상수리 할 수 있다.<br>③ "시공업자"가 공사에 사용한 제품이 계약서상의 규격에 미달할 경우 "소비자"는 "시공업자"에게 교체시공이나 공사금액 차액 환급 등의 손해배상을 "시공업자"에게 청구할 수 있다.</p></div>
+    <div class="article-block"><h4>제11조(분쟁의 해결)</h4><p>이 계약서에서 규정하지 않은 사항과 해석에 관하여는 건설산업기본법, 약관의 규제 등에 관한 법률, 공정거래위원회가 정하는 소비자 보호지침 및 관계법령 또는 상관례에 따른다.</p></div>
+    <div class="article-block"><h4>제12조(관할법원)</h4><p>이 계약과 관련된 분쟁에 관한 소송은 민사소송법상의 관할법원에 제기하여야 한다.</p></div>
+    <div class="article-block"><h4>특약사항</h4><div class="guide-box">${esc(ec.specialTerms || '별도 특약사항 없음').replace(/\r?\n/g, '<br>')}</div></div>
+    <div class="notice-box"><b>&lt;소비자 유의사항&gt;</b><br>공사예정금액이 1,500만원 이상인 경우에는 사업자가 「건설산업기본법」에 따라 전문건설업에 등록한 업체인지 확인(건설업등록증 및 건설업수첩)하는 것이 좋습니다.</div>
+    <p class="closing-line">위 계약의 내용을 증명하기 위하여 계약서 2통을 작성하여 "소비자"와 "시공업자"는 각 1통씩 보관한다. <span style="white-space:nowrap">(${esc(signedDateText)})</span></p>
+    <div class="parties">
+      <div class="party-box"><h5>[소비자]</h5><div>주 소 : ${esc(ec.address || '-')}</div><div>연락처 : ${esc(ec.customerPhone || '-')}</div><div class="seal-row">성 명 : <b>${esc(ec.signedByName || ec.customerName || '-')}</b> ${sigHtml}</div>${ec.signedAt ? `<div style="font-size:8.5pt;color:#047857;margin-top:4px">전자서명 완료 : ${esc(ec.signedAt)}</div>` : ''}</div>
+      <div class="party-box"><h5>[시공업자]</h5><div>상 호 : 주식회사 라이프앤조이 (사업자번호 : 388-86-02921)</div><div>주 소 : 경기도 하남시 덕풍동로 111-21, 10층 1001-1107호(덕풍동, 덕풍동 744 케이앤몰)</div><div>연락처 : 1588-0883</div><div class="seal-row">대표자 : <b>김 지 훈</b> <img src="${origin}/assets/econtract/lifenjoy-seal.png" alt="주식회사 라이프앤조이 법인인감" class="seal-img"></div></div>
+    </div>
+  </div>
+  <div class="sheet page-break"><div class="appendix-title"><div>첨부 1. 사업자등록증</div><span>주식회사 라이프앤조이 (388-86-02921)</span></div><img src="${origin}/assets/econtract/biz-license.jpg" alt="사업자등록증" class="appendix-img"></div>
+  <div class="sheet page-break"><div class="appendix-title"><div>첨부 2. 법인 계좌개설확인서 (납부계좌)</div><span>KB국민은행 421701-04-286350 · 주식회사 라이프앤조이</span></div><img src="${origin}/assets/econtract/bank-account.png" alt="법인통장 계좌개설확인서" class="appendix-img"></div>
+</body></html>`;
+  const win = window.open('', '_blank');
+  if (!win) return toast('팝업이 차단되었습니다. 팝업 허용 후 다시 시도해 주세요.');
+  win.document.open(); win.document.write(html); win.document.close();
+  win.onload = () => setTimeout(() => { try { win.print(); } catch {} }, 350);
+}
+
+function openEcontractTemplateDialog(templateId = '') {
+  const tpls = getEffectiveEcontractTemplates();
+  const existing = templateId ? tpls.find(t => t.id === templateId) : null;
+  const vars = ['{{고객명}}', '{{연락처}}', '{{시공주소}}', '{{계약번호}}', '{{견적번호}}', '{{상품명}}', '{{계약금액}}', '{{선금}}', '{{잔금}}', '{{계약일자}}', '{{시공예정일}}', '{{특약사항}}'];
+
+  const body = `
+    <form id="ec-template-form">
+      <div class="dialog-body" style="display:grid;gap:14px">
+        <div style="display:grid;grid-template-columns:2fr 1fr;gap:10px">
+          <div class="field">
+            <label for="ec-tpl-name">양식 명칭 <span>*</span></label>
+            <input class="input" type="text" id="ec-tpl-name" name="name" required value="${esc(existing?.name || '')}" placeholder="예: KCC홈씨씨 창호 시공 표준 전자계약서">
+          </div>
+          <div class="field">
+            <label for="ec-tpl-cat">카테고리</label>
+            <select class="select" id="ec-tpl-cat" name="category">
+              ${['창호', '그린리모델링', '주방', '욕실', '일반'].map(cat => `<option value="${cat}" ${(existing?.category || '창호') === cat ? 'selected' : ''}>${cat}</option>`).join('')}
+            </select>
+          </div>
+        </div>
+        <div>
+          <div style="font-size:12px;font-weight:700;color:#475569;margin-bottom:6px">치환 변수 클릭하여 본문에 삽입</div>
+          <div style="display:flex;flex-wrap:wrap;gap:5px" id="ec-tpl-var-chips">
+            ${vars.map(v => `<button type="button" class="btn sm soft" data-var="${esc(v)}" style="font-size:11px;padding:4px 8px">${esc(v)}</button>`).join('')}
+          </div>
+        </div>
+        <div class="field">
+          <label for="ec-tpl-body">계약서 본문 (HTML 지원) <span>*</span></label>
+          <textarea class="textarea" name="body" id="ec-tpl-body" rows="10" required style="font-family:monospace;font-size:12.5px">${esc(existing?.body || '')}</textarea>
+        </div>
+        <div class="field">
+          <label for="ec-tpl-terms">기본 특약사항</label>
+          <textarea class="textarea" id="ec-tpl-terms" name="defaultSpecialTerms" rows="3">${esc(existing?.defaultSpecialTerms || '')}</textarea>
+        </div>
+        <label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer">
+          <input type="checkbox" name="isDefault" ${existing?.isDefault ? 'checked' : ''}>
+          <span>이 양식을 기본 전자계약 양식으로 사용</span>
+        </label>
+      </div>
+      <div class="dialog-footer">
+        ${btn('취소', 'close')}
+        <button type="submit" class="btn primary">${icon('check')}양식 저장</button>
+      </div>
+    </form>
+  `;
+
+  openDialog(
+    existing ? '전자계약 양식 수정' : '새 전자계약 양식 등록',
+    body,
+    '',
+    'wide',
+    '치환 변수를 활용해 고객 맞춤 시공 전자계약서 양식을 관리합니다.'
+  );
+
+  const bodyEl = $('#ec-tpl-body');
+  $$('#ec-tpl-var-chips button').forEach(b => {
+    b.addEventListener('click', () => {
+      if (!bodyEl) return;
+      const v = b.dataset.var || '';
+      const start = bodyEl.selectionStart ?? bodyEl.value.length;
+      const end = bodyEl.selectionEnd ?? bodyEl.value.length;
+      bodyEl.value = bodyEl.value.slice(0, start) + v + bodyEl.value.slice(end);
+      bodyEl.focus();
+      bodyEl.setSelectionRange(start + v.length, start + v.length);
+    });
+  });
+
+  $('#ec-template-form')?.addEventListener('submit', async e => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const payload = {
+      id: existing?.id || '',
+      name: String(fd.get('name') || '').trim(),
+      category: String(fd.get('category') || '창호'),
+      body: String(fd.get('body') || ''),
+      defaultSpecialTerms: String(fd.get('defaultSpecialTerms') || ''),
+      isDefault: fd.get('isDefault') === 'on'
+    };
+    const res = await apiFetch('/api/contracts/templates', { method: 'POST', body: payload });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      toast(data.error || '양식 저장에 실패했습니다.');
+      return;
+    }
+    if (Array.isArray(data.templates)) econtractTemplates = data.templates;
+    closeDialog();
+    toast('전자계약 양식이 저장되었습니다.');
+    render();
+  });
 }
 
 function contractsPage(){
@@ -9524,6 +10740,15 @@ case'open-customer-window':{
     }
     break;
   }
+  case'reset-econtract-template':{
+    const form = $('#edit-form[data-submit="messaging-config"]');
+    if (form) {
+      const elTpl = form.querySelector('[name="msgTemplateEcontract"]');
+      if (elTpl) elTpl.value = DEFAULT_ECONTRACT_MSG_TEMPLATE;
+      toast('기본 전자계약서 안내 문구로 복원했습니다. 하단의 [연동 설정 저장]을 눌러 반영하세요.');
+    }
+    break;
+  }
   case'test-messaging-send':{
     const form = $('#edit-form[data-submit="messaging-config"]');
     const testPhone = ($('#test-msg-phone')?.value || '').trim();
@@ -11003,6 +12228,64 @@ case'dlg-menu-role-default':{
     }
     break;
   }
+case'econtract-tab':{econtractTab=v;render();break;}
+case'econtract-filter':{econtractTab='list';econtractFilter=v;render();break;}
+case'refresh-econtracts':{loadEcontractsData(true);break;}
+case'send-one-econtract-sms':{openEcontractSmsPreviewDialog([id]);break;}
+case'send-selected-econtract-sms':{openEcontractSmsPreviewDialog([...selectedEcontracts]);break;}
+case'delete-selected-econtracts':{
+  const nos = [...selectedEcontracts];
+  if (!nos.length) { toast('삭제할 전자계약을 선택해 주세요.'); break; }
+  if (!confirm(`선택한 전자계약 ${nos.length}건을 삭제하시겠습니까?\n(삭제된 계약은 복구 보관함에서도 확인할 수 있습니다.)`)) break;
+  apiFetch('/api/contracts/econtracts', { method: 'DELETE', body: { contractNos: nos } })
+    .then(async r => {
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) return toast(d.error || '전자계약 삭제에 실패했습니다.');
+      selectedEcontracts.clear();
+      toast(`전자계약 ${d.deletedCount || nos.length}건을 삭제했습니다.`);
+      await loadEcontractsData(true);
+    });
+  break;
+}
+case'issue-econtract':{openIssueEcontractDialog();break;}
+case'view-econtract':{openViewEcontractDialog(id);break;}
+case'new-econtract-template':{openEcontractTemplateDialog('');break;}
+case'edit-econtract-template':{openEcontractTemplateDialog(id);break;}
+case'preview-econtract-tpl-mobile':{openTemplateMobilePreviewDialog(id);break;}
+case'preview-econtract-tpl-pdf':{
+  const tpl = getEffectiveEcontractTemplates().find(t => t.id === id);
+  if (tpl) openAdminEcontractPdfWindow(buildSampleEcontractFromTemplate(tpl));
+  break;
+}
+case'default-econtract-template':{
+  const tpl = (econtractTemplates || []).find(t => t.id === id);
+  if (tpl) {
+    apiFetch('/api/contracts/templates', { method: 'POST', body: { ...tpl, isDefault: true } })
+      .then(r => r.json())
+      .then(d => {
+        if (Array.isArray(d.templates)) econtractTemplates = d.templates;
+        toast('기본 전자계약 양식을 변경했습니다.');
+        render();
+      });
+  }
+  break;
+}
+case'delete-econtract-template':{
+  if (!confirm('이 전자계약 양식을 삭제하시겠습니까?')) break;
+  apiFetch('/api/contracts/templates?id=' + encodeURIComponent(id), { method: 'DELETE' })
+    .then(async r => {
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) return toast(d.error || '삭제에 실패했습니다.');
+      if (Array.isArray(d.templates)) econtractTemplates = d.templates;
+      toast('전자계약 양식을 삭제했습니다.');
+      render();
+    });
+  break;
+}
+case'preview-quote-by-project':{
+  window.open(`/quote.html?preview=1&projectId=${encodeURIComponent(id)}`, '_blank', 'noopener');
+  break;
+}
 case'open-form-editor':{
   openFormEditor(Number(id));
   break;
@@ -12605,7 +13888,9 @@ case'messaging-config':{
           customerReceiptSmsEnabled: Boolean(formEl?.querySelector('[name="customerReceiptSmsEnabled"]')?.checked),
           customerReceiptKakaoEnabled: Boolean(formEl?.querySelector('[name="customerReceiptKakaoEnabled"]')?.checked),
           kakaoTemplateNameReceipt: (d.kakaoTemplateNameReceipt || '').trim(),
-          msgTemplateCustomerReceipt: (d.msgTemplateCustomerReceipt || '').trim()
+          msgTemplateCustomerReceipt: (d.msgTemplateCustomerReceipt || '').trim(),
+          econtractAutoSmsEnabled: Boolean(form.querySelector('[name="econtractAutoSmsEnabled"]')?.checked),
+          msgTemplateEcontract: (d.msgTemplateEcontract || '').trim()
         }
       });
       const resData = await res.json().catch(() => ({}));

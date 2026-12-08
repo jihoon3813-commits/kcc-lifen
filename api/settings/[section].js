@@ -31,10 +31,12 @@ const DEFAULT_STAGES = [
   { id: "6", name: "실측예정", color: "green", sortOrder: 6, sort_order: 6 },
   { id: "7", name: "최종견적", color: "purple", sortOrder: 7, sort_order: 7 },
   { id: "8", name: "최종견적 생성함", color: "green", sortOrder: 8, sort_order: 8 },
-  { id: "9", name: "계약진행", color: "green", sortOrder: 9, sort_order: 9 },
-  { id: "10", name: "시공완료", color: "gray", sortOrder: 10, sort_order: 10 },
-  { id: "11", name: "보류", color: "gray", sortOrder: 11, sort_order: 11 },
-  { id: "12", name: "견적링크 등록", color: "green", sortOrder: 12, sort_order: 12 },
+  { id: "9", name: "전자계약 발송", color: "orange", sortOrder: 9, sort_order: 9 },
+  { id: "10", name: "계약진행", color: "green", sortOrder: 10, sort_order: 10 },
+  { id: "11", name: "시공예정", color: "blue", sortOrder: 11, sort_order: 11 },
+  { id: "12", name: "시공완료", color: "gray", sortOrder: 12, sort_order: 12 },
+  { id: "13", name: "보류", color: "gray", sortOrder: 13, sort_order: 13 },
+  { id: "14", name: "견적링크 등록", color: "green", sortOrder: 14, sort_order: 14 },
 ];
 
 const DEFAULT_CONTRACT_STATUSES = [

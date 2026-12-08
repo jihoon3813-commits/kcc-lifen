@@ -678,6 +678,10 @@ function renderQuote(q, opts = {}) {
     document.getElementById('footer-mode-note').innerHTML = `<span class="demo-dot"></span>관리자 미리보기 모드 · 상담 정보는 실제 접수되지 않습니다.`;
   }
 
+  if (typeof renderProgressAndContract === 'function') {
+    renderProgressAndContract(q);
+  }
+
   window.dispatchEvent(new CustomEvent('kcc:quote-rendered', { detail: { quote: q, isPreview } }));
 }
 
@@ -758,7 +762,13 @@ dialog.addEventListener('close', () => {
 });
 
 document.querySelectorAll('[data-consult]').forEach(button => {
-  button.addEventListener('click', () => openConsult(button.dataset.consult));
+  button.addEventListener('click', () => {
+    if (button.id === 'bottom-primary-btn' && currentQuote?.econtract?.isPending) {
+      openContractDialog();
+      return;
+    }
+    openConsult(button.dataset.consult);
+  });
 });
 document.querySelectorAll('.close-dialog,.close-success').forEach(button => {
   button.addEventListener('click', closeDialog);
@@ -1279,5 +1289,598 @@ window.KccQuoteApp = {
     }
   }
 };
+
+// ---------------------------------------------------------------------------
+// Progress Stepper & Electronic Contract Signature Flow
+// ---------------------------------------------------------------------------
+let contractSignHasStroke = false;
+let contractSignPadReady = false;
+let autoOpenedContractOnce = false;
+
+function clearContractSignCanvas() {
+  const canvas = document.getElementById('cd-sign-canvas');
+  const placeholder = document.getElementById('cd-canvas-placeholder');
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  contractSignHasStroke = false;
+  if (placeholder) placeholder.hidden = false;
+}
+
+function initContractSignPad() {
+  if (contractSignPadReady) return;
+  const canvas = document.getElementById('cd-sign-canvas');
+  const placeholder = document.getElementById('cd-canvas-placeholder');
+  if (!canvas) return;
+  contractSignPadReady = true;
+
+  const ctx = canvas.getContext('2d');
+  let drawing = false;
+
+  const getPos = e => {
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = canvas.width / rect.width;
+    const scaleY = canvas.height / rect.height;
+    const pt = e.touches && e.touches[0] ? e.touches[0] : e;
+    return {
+      x: (pt.clientX - rect.left) * scaleX,
+      y: (pt.clientY - rect.top) * scaleY
+    };
+  };
+
+  const startDraw = e => {
+    e.preventDefault();
+    drawing = true;
+    const pos = getPos(e);
+    ctx.beginPath();
+    ctx.moveTo(pos.x, pos.y);
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = '#111827';
+    if (placeholder) placeholder.hidden = true;
+  };
+
+  const moveDraw = e => {
+    if (!drawing) return;
+    e.preventDefault();
+    const pos = getPos(e);
+    ctx.lineTo(pos.x, pos.y);
+    ctx.stroke();
+    contractSignHasStroke = true;
+  };
+
+  const endDraw = () => {
+    drawing = false;
+  };
+
+  canvas.addEventListener('pointerdown', startDraw);
+  canvas.addEventListener('pointermove', moveDraw);
+  window.addEventListener('pointerup', endDraw);
+  canvas.addEventListener('touchstart', startDraw, { passive: false });
+  canvas.addEventListener('touchmove', moveDraw, { passive: false });
+  canvas.addEventListener('touchend', endDraw);
+}
+
+function getContractTypeSummary(ec) {
+  const cType = ec?.contractType || 'lump_sum';
+  if (cType === 'rental') {
+    const upf = money(ec.rentalUpfront ?? ec.depositAmount ?? 0);
+    const mo = money(ec.rentalMonthly ?? 0);
+    const mths = Number(ec.rentalMonths || 60);
+    return {
+      typeLabel: '렌탈',
+      splitLabel: '렌탈 납부 조건',
+      splitValue: `선납금 ${upf} · 월 ${mo} (${mths}개월)`,
+      splitHtml: `<div style="line-height:1.45"><div>선납금 ${upf}</div><div>월렌탈료 ${mo} (${mths}개월)</div></div>`,
+      bannerDesc: `총 공사금액 ${money(ec.totalAmount)} · 선납금 ${upf} / 월렌탈료 ${mo} (${mths}개월)`
+    };
+  }
+  if (cType === 'green') {
+    return {
+      typeLabel: '그린리모델링',
+      splitLabel: '고객 납부 조건',
+      splitValue: '계약 시 납부금액 없음 (금융사 할부 상환)',
+      splitHtml: `<div>계약 시 납부금액 없음</div>`,
+      bannerDesc: `총 공사금액 ${money(ec.totalAmount)} · 그린리모델링 (계약 시 고객 납부 금액 없음)`
+    };
+  }
+  return {
+    typeLabel: '일시불',
+    splitLabel: '선금 / 잔금',
+    splitValue: `${money(ec.depositAmount)} / ${money(ec.balanceAmount)}`,
+    splitHtml: `<div style="line-height:1.45"><div>선금 ${money(ec.depositAmount)}</div><div>잔금 ${money(ec.balanceAmount)}</div></div>`,
+    bannerDesc: `총 공사금액 ${money(ec.totalAmount)} (선금 ${money(ec.depositAmount)} / 잔금 ${money(ec.balanceAmount)}) 확인 후 서명해 주세요.`
+  };
+}
+
+function renderProgressAndContract(q) {
+  const progCard = document.getElementById('progress-card');
+  const progStepper = document.getElementById('progress-stepper');
+  const progPill = document.getElementById('progress-current-pill');
+  const progDesc = document.getElementById('progress-desc');
+
+  const progress = q?.progress;
+  if (progCard && progStepper && progress && Array.isArray(progress.steps)) {
+    progCard.hidden = false;
+    progPill.textContent = progress.currentLabel || progress.projectStatus || '진행중';
+    progPill.className = 'progress-current-pill';
+    if (q?.econtract?.isPending) {
+      progPill.classList.add('is-action');
+    } else if (q?.econtract?.isSigned || progress.currentStepIndex >= 4) {
+      progPill.classList.add('is-done');
+    }
+    progStepper.innerHTML = progress.steps.map((s, idx) => {
+      const cls = s.state === 'done' ? 'is-done' : s.state === 'active' ? 'is-active' : 'is-pending';
+      const mark = s.state === 'done' ? '✓' : String(idx + 1);
+      return `<li class="progress-step ${cls}">
+        <span class="progress-step-dot">${mark}</span>
+        <span class="progress-step-label">${esc(s.label)}</span>
+      </li>`;
+    }).join('');
+    if (progDesc) {
+      progDesc.textContent = progress.description || '';
+      progDesc.hidden = !progress.description;
+    }
+
+    // Also reflect progress status in hero badge when contract is pending/signed
+    const heroBadge = document.getElementById('hero-badge');
+    if (heroBadge && progress.currentLabel) {
+      if (progress.currentStepIndex >= 5) {
+        heroBadge.textContent = '시공완료';
+      } else if (q?.econtract?.isPending || progress.currentStepIndex === 3) {
+        heroBadge.textContent = '전자계약 발송';
+      } else if (q?.econtract?.isSigned || progress.currentStepIndex === 4) {
+        heroBadge.textContent = '시공예정';
+      }
+    }
+  } else if (progCard) {
+    progCard.hidden = true;
+  }
+
+  // E-Contract Banner, Nav Tab, Section, Bottom Bar
+  const ec = q?.econtract;
+  const banner = document.getElementById('contract-action-banner');
+  const navLink = document.getElementById('nav-contract-link');
+  const navDot = document.getElementById('nav-contract-dot');
+  const sec = document.getElementById('contract');
+  const bottomBtn = document.getElementById('bottom-primary-btn');
+  const bottomLbl = document.getElementById('bottom-primary-label');
+
+  if (ec && ec.exists) {
+    const cSum = getContractTypeSummary(ec);
+    if (banner) {
+      banner.hidden = false;
+      banner.classList.toggle('is-signed', Boolean(ec.isSigned));
+      document.getElementById('cab-badge').textContent = ec.isSigned ? '계약 체결 완료' : '전자서명 필요';
+      document.getElementById('cab-no').textContent = `${ec.contractNo || ''} · ${cSum.typeLabel}`;
+      document.getElementById('cab-title').textContent = ec.isSigned
+        ? '전자계약서 체결이 완료되었습니다'
+        : '시공 전자계약서가 도착했습니다';
+      document.getElementById('cab-desc').textContent = ec.isSigned
+        ? `${ec.signedAt ? ec.signedAt.slice(0, 16) + ' 서명 완료 · ' : ''}총 공사금액 ${money(ec.totalAmount)}`
+        : cSum.bannerDesc;
+      document.getElementById('cab-btn-label').textContent = ec.isSigned
+        ? '체결된 전자계약서 보기'
+        : '계약서 확인 및 서명하기';
+    }
+    if (navLink) navLink.hidden = false;
+    if (navDot) navDot.hidden = !ec.isPending;
+
+    if (sec) {
+      sec.hidden = false;
+      const chip = document.getElementById('contract-sec-status');
+      chip.textContent = ec.isSigned ? '서명 완료' : '서명 대기';
+      chip.classList.toggle('is-signed', Boolean(ec.isSigned));
+      document.getElementById('cs-contract-no').textContent = ec.contractNo || '-';
+      const typeEl = document.getElementById('cs-contract-type');
+      if (typeEl) typeEl.textContent = cSum.typeLabel;
+      document.getElementById('cs-total-amount').textContent = money(ec.totalAmount);
+      const splitLblEl = document.getElementById('cs-split-label');
+      if (splitLblEl) splitLblEl.textContent = cSum.splitLabel;
+      document.getElementById('cs-split-amount').textContent = cSum.splitValue;
+      document.getElementById('cs-contract-date').textContent = ec.contractDate || '-';
+      document.getElementById('cs-scheduled-date').textContent = ec.scheduledDate || '별도 협의';
+      const signedRow = document.getElementById('cs-signed-row');
+      if (ec.isSigned && ec.signedAt) {
+        signedRow.hidden = false;
+        document.getElementById('cs-signed-at').textContent = ec.signedAt;
+      } else {
+        signedRow.hidden = true;
+      }
+      document.getElementById('contract-sec-btn-label').textContent = ec.isSigned
+        ? '체결된 전자계약서 보기'
+        : '전자계약서 확인 및 서명하기';
+    }
+
+    if (bottomBtn && bottomLbl) {
+      if (ec.isPending) {
+        bottomBtn.classList.add('is-contract-cta');
+        bottomLbl.textContent = '전자계약서 서명하기';
+      } else {
+        bottomBtn.classList.remove('is-contract-cta');
+        bottomLbl.textContent = '내 견적 상담하기';
+      }
+    }
+
+    // Deep-link or 1-time prompt when pending
+    const params = new URLSearchParams(location.search);
+    if (!autoOpenedContractOnce && (params.get('open') === 'contract' || location.hash === '#contract')) {
+      autoOpenedContractOnce = true;
+      setTimeout(() => openContractDialog(), 250);
+    }
+  } else {
+    if (banner) banner.hidden = true;
+    if (navLink) navLink.hidden = true;
+    if (sec) sec.hidden = true;
+    if (bottomBtn && bottomLbl) {
+      bottomBtn.classList.remove('is-contract-cta');
+      bottomLbl.textContent = '내 견적 상담하기';
+    }
+  }
+}
+
+function openContractDialog() {
+  const ec = currentQuote?.econtract;
+  if (!ec || !ec.exists) {
+    showToast('아직 발행된 전자계약서가 없습니다.');
+    return;
+  }
+  const cd = document.getElementById('contract-dialog');
+  if (!cd) return;
+
+  const cSum = getContractTypeSummary(ec);
+  document.getElementById('contract-dialog-title').textContent = ec.templateName || '실내건축·창호 공사 표준계약서';
+  document.getElementById('cd-subtitle').textContent = ec.isSigned
+    ? '체결 완료된 전자계약서 내역입니다.'
+    : '계약 내용을 꼼꼼히 확인하신 후 하단에 전자서명을 진행해 주세요.';
+  document.getElementById('cd-contract-no').textContent = `${ec.contractNo || '-'} (${cSum.typeLabel})`;
+  document.getElementById('cd-total-amount').textContent = money(ec.totalAmount);
+  const cdSplitLbl = document.getElementById('cd-split-label');
+  if (cdSplitLbl) cdSplitLbl.textContent = cSum.splitLabel;
+  document.getElementById('cd-split-amount').innerHTML = cSum.splitHtml || esc(cSum.splitValue);
+  document.getElementById('cd-doc-body').innerHTML = ec.renderedBodyHtml || '<p>계약서 내용을 불러올 수 없습니다.</p>';
+
+  const signWrap = document.getElementById('cd-sign-form-wrap');
+  const signedWrap = document.getElementById('cd-signed-view');
+  if (ec.isSigned) {
+    signWrap.hidden = true;
+    signedWrap.hidden = false;
+    document.getElementById('cd-signed-meta').textContent =
+      `${ec.signedByName || currentQuote?.customer_name || '고객'}님 · ${ec.signedAt || '-'}`;
+    const sigImg = document.getElementById('cd-signed-sig-img');
+    if (ec.signatureDataUrl) {
+      sigImg.src = ec.signatureDataUrl;
+      sigImg.hidden = false;
+    } else {
+      sigImg.hidden = true;
+    }
+  } else {
+    signWrap.hidden = false;
+    signedWrap.hidden = true;
+    document.getElementById('cd-agree-check').checked = false;
+    document.getElementById('cd-signer-name').value = currentQuote?.customer_name || '';
+    document.getElementById('cd-preview-notice').hidden = !isPreview;
+    clearContractSignCanvas();
+    initContractSignPad();
+  }
+
+  cd.showModal();
+  document.body.style.overflow = 'hidden';
+  cd.scrollTop = 0;
+}
+
+function closeContractDialog() {
+  const cd = document.getElementById('contract-dialog');
+  if (cd && cd.open) cd.close();
+}
+
+async function submitContractSignature() {
+  const ec = currentQuote?.econtract;
+  if (!ec || !ec.exists) return;
+
+  const agreed = document.getElementById('cd-agree-check')?.checked;
+  const signerName = String(document.getElementById('cd-signer-name')?.value || '').trim();
+  if (!agreed) {
+    showToast('전자계약서 내용 확인 및 필수 동의에 체크해 주세요.');
+    return;
+  }
+  if (!signerName) {
+    showToast('계약자 성명을 입력해 주세요.');
+    document.getElementById('cd-signer-name')?.focus();
+    return;
+  }
+  if (!contractSignHasStroke) {
+    showToast('서명란에 자필 전자서명을 작성해 주세요.');
+    return;
+  }
+
+  const canvas = document.getElementById('cd-sign-canvas');
+  const signatureDataUrl = canvas ? canvas.toDataURL('image/png') : '';
+
+  if (isPreview) {
+    showToast('관리자 미리보기 모드입니다. 실제 고객 화면에서는 전자서명이 저장됩니다.');
+    closeContractDialog();
+    return;
+  }
+
+  const submitBtn = document.getElementById('cd-sign-submit');
+  if (submitBtn) submitBtn.disabled = true;
+
+  try {
+    const res = await fetch('/api/public/quotes/contract-sign', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(viewerToken ? { Authorization: `Bearer ${viewerToken}` } : {}),
+        ...(csrfToken ? { 'X-CSRF-Token': csrfToken } : {})
+      },
+      body: JSON.stringify({
+        contractNo: ec.contractNo,
+        signerName,
+        agreed: true,
+        signatureDataUrl
+      })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      showToast(data.error || '전자서명 처리 중 오류가 발생했습니다.');
+      return;
+    }
+
+    if (currentQuote) {
+      currentQuote.econtract = data.econtract;
+      currentQuote.progress = data.progress;
+      renderProgressAndContract(currentQuote);
+    }
+    closeContractDialog();
+    showToast('전자계약서 서명이 완료되었습니다!');
+  } catch {
+    showToast('네트워크 오류가 발생했습니다. 다시 시도해 주세요.');
+  } finally {
+    if (submitBtn) submitBtn.disabled = false;
+  }
+}
+
+document.getElementById('cab-open-btn')?.addEventListener('click', openContractDialog);
+document.getElementById('contract-sec-open-btn')?.addEventListener('click', openContractDialog);
+document.querySelectorAll('.close-contract-dialog').forEach(btn => {
+  btn.addEventListener('click', closeContractDialog);
+});
+document.getElementById('contract-dialog')?.addEventListener('close', () => {
+  document.body.style.overflow = '';
+});
+document.getElementById('cd-sign-clear')?.addEventListener('click', clearContractSignCanvas);
+document.getElementById('cd-sign-submit')?.addEventListener('click', submitContractSignature);
+function openOfficialContractPdfWindow(ec) {
+  if (!ec) return;
+  const origin = window.location.origin;
+  const sigHtml = ec.signatureDataUrl
+    ? `<img src="${ec.signatureDataUrl}" alt="소비자 전자서명" style="max-height:54px;vertical-align:middle;margin-left:8px;border-bottom:1px solid #94a3b8">`
+    : `<span style="margin-left:24px;color:#64748b">(인)</span>`;
+  const signedDateText = ec.signedAt ? ec.signedAt.slice(0, 10) : (ec.contractDate || '');
+  const cType = ec.contractType || 'lump_sum';
+  const typeLabel = cType === 'rental' ? '렌탈 계약' : cType === 'green' ? '그린리모델링 (정부 이자지원)' : '일시불 계약';
+  const payConditionHtml = cType === 'rental'
+    ? `선납금 <b>${money(ec.rentalUpfront ?? ec.depositAmount ?? 0)}</b> · 월 렌탈료 <b>${money(ec.rentalMonthly ?? 0)}</b> · 렌탈기간 <b>${Number(ec.rentalMonths || 60)}개월</b>`
+    : cType === 'green'
+    ? `<div>• 공사 비용은 금융사로부터 (주)라이프앤조이가 수령함 (공사 완료 증빙 후)</div><div>• 고객은 금융사에 매달 공사 할부금 상환</div><div>• <b>계약 시 고객이 납부할 금액은 없음.</b></div>`
+    : `선금 <b>${money(ec.depositAmount)}</b> / 잔금 <b>${money(ec.balanceAmount)}</b>`;
+  const extraGuideHtml = ec.extraNotice
+    ? `<div style="margin-top:3px">- ${esc(ec.extraNotice).replace(/\r?\n/g, '<br>- ')}</div>`
+    : '';
+  const html = `<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>실내건축·창호 공사 표준계약서 (${esc(ec.contractNo || '')})</title>
+<style>
+  @page { size: A4; margin: 15mm 17mm; }
+  * { box-sizing: border-box; }
+  body { font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif; color: #1e293b; margin: 0; padding: 0; background: #e2e8f0; line-height: 1.78; font-size: 9.8pt; }
+  .toolbar { position: sticky; top: 0; z-index: 20; background: #17243c; color: #fff; padding: 10px 20px; display: flex; justify-content: space-between; align-items: center; gap: 10px; box-shadow: 0 2px 10px rgba(0,0,0,0.15); }
+  .toolbar button { border: 0; border-radius: 8px; padding: 8px 14px; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+  .btn-pdf { background: #e96c23; color: #fff; }
+  .btn-close { background: rgba(255,255,255,0.16); color: #fff; }
+  .sheet { width: 210mm; min-height: 297mm; margin: 16px auto; background: #fff; padding: 15mm 17mm; box-shadow: 0 8px 28px rgba(15,23,42,0.12); }
+  .page-break { page-break-before: always; break-before: page; }
+  .doc-head { display: flex; justify-content: space-between; align-items: center; border-bottom: 2.5px solid #17243c; padding-bottom: 12px; margin-bottom: 16px; gap: 12px; }
+  .doc-brand-left { min-width: 115px; }
+  .doc-brand-left img { height: 24px; width: auto; display: block; }
+  .doc-title-wrap { flex: 1; text-align: center; }
+  .doc-title-wrap h1 { margin: 0 0 8px; font-size: 17.5pt; font-weight: 800; color: #0f172a; letter-spacing: -0.02em; }
+  .doc-title-wrap p { margin: 2px 0; font-size: 8.8pt; color: #475569; line-height: 1.6; }
+  .doc-contract-no { font-weight: 700; color: #1e293b !important; margin-top: 4px !important; }
+  .ftc-box { min-width: 115px; text-align: right; }
+  .ftc-box img { height: 42px; width: auto; display: inline-block; }
+  .article-block { margin-bottom: 16px; page-break-inside: avoid; break-inside: avoid; }
+  .article-block h4 { margin: 0 0 6px; font-size: 10.2pt; font-weight: 800; color: #0f172a; }
+  .article-block p, .article-block li { margin: 4px 0; font-size: 9.4pt; color: #334155; line-height: 1.75; }
+  .article-block ol, .article-block ul { margin: 3px 0 5px; padding-left: 18px; }
+  .contract-table { width: 100%; border-collapse: collapse; margin: 6px 0 8px; font-size: 9.2pt; }
+  .contract-table th, .contract-table td { border: 1px solid #cbd5e1; padding: 7px 10px; text-align: left; vertical-align: top; }
+  .contract-table th { width: 22%; background: #f8fafc; color: #0f172a; font-weight: 700; }
+  .contract-table td { background: #fff; color: #1e293b; }
+  .guide-box { background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 6px; padding: 8px 11px; margin-top: 6px; font-size: 9pt; color: #334155; }
+  .notice-box { border: 1.5px solid #17243c; border-radius: 6px; padding: 10px 14px; margin: 14px 0; font-size: 9.1pt; background: #f8fafc; page-break-inside: avoid; break-inside: avoid; }
+  .closing-line { margin: 14px 0 14px; font-size: 9.6pt; font-weight: 700; text-align: center; color: #0f172a; }
+  .parties { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 8px; page-break-inside: avoid; break-inside: avoid; }
+  .party-box { border: 1px solid #cbd5e1; border-radius: 8px; padding: 12px 14px; background: #fcfcfd; font-size: 9.2pt; line-height: 1.7; }
+  .party-box h5 { margin: 0 0 6px; padding-bottom: 5px; border-bottom: 1px solid #e2e8f0; font-size: 10.2pt; font-weight: 800; color: #17243c; }
+  .seal-row { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+  .seal-img { width: 52px; height: 52px; object-fit: contain; }
+  .appendix-title { font-size: 13pt; font-weight: 800; border-bottom: 2px solid #17243c; padding-bottom: 6px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; color: #0f172a; }
+  .appendix-title span { font-size: 9pt; font-weight: 500; color: #64748b; }
+  .appendix-img { width: 100%; max-height: 245mm; object-fit: contain; border: 1px solid #e2e8f0; display: block; margin: 0 auto; }
+  @media print {
+    body { background: #fff; }
+    .toolbar { display: none !important; }
+    .sheet { width: auto; min-height: auto; margin: 0; padding: 0; box-shadow: none; }
+  }
+</style>
+</head>
+<body>
+  <div class="toolbar no-print">
+    <span>실내건축·창호 공사 표준계약서 (${esc(ec.contractNo || '')})</span>
+    <div style="display:flex;gap:8px">
+      <button type="button" class="btn-pdf" onclick="window.print()">PDF로 저장 / 인쇄</button>
+      <button type="button" class="btn-close" onclick="window.close()">닫기</button>
+    </div>
+  </div>
+
+  <div class="sheet">
+    <div class="doc-head">
+      <div class="doc-brand-left"><img src="${origin}/assets/econtract/kcc-homecc-logo.png" alt="KCC Homecc"></div>
+      <div class="doc-title-wrap">
+        <h1>실내건축·창호 공사 표준계약서</h1>
+        <p>공정거래위원회 표준약관 제10079호 (2018. 3. 21. 제정)</p>
+        <p class="doc-contract-no">계약번호 ${esc(ec.contractNo || '-')}</p>
+      </div>
+      <div class="ftc-box"><img src="${origin}/assets/econtract/ftc-logo.png" alt="공정거래위원회"></div>
+    </div>
+
+    <div class="article-block">
+      <h4>제1조(목적)</h4>
+      <p>이 계약서는 실내건축·창호 공사를 의뢰한 소비자와 시공업자 사이에 체결된 공사 계약상의 권리·의무 및 책임에 관한 사항을 규정함을 목적으로 한다.</p>
+    </div>
+
+    <div class="article-block">
+      <h4>제2조(계약서 제공·설명 의무)</h4>
+      <p>"시공업자"는 계약체결 시 소비자에게 상호 및 대표자 성명, 영업소재지 주소("소비자"의 불만을 처리할 수 있는 곳의 주소 포함)를 기재한 본 계약서, 공사면허 등을 소비자에게 제공하고 다음 각 호의 규정을 "소비자"가 이해할 수 있도록 설명하여야 한다.</p>
+      <ol>
+        <li>시공장소 및 공사일정</li>
+        <li>공사비(계약금, 중도금, 잔금) 및 지급방법</li>
+        <li>공사의 범위 및 공사의 내역</li>
+        <li>연체료 및 지체보상금</li>
+        <li>계약보증 및 해제, 위약금</li>
+        <li>공사의 변경, 양도양수, 하자보수</li>
+      </ol>
+    </div>
+
+    <div class="article-block">
+      <h4>제3조(계약내용)</h4>
+      <table class="contract-table">
+        <tr><th>① 시공 장소</th><td><b>${esc(ec.siteAddress || '현장 확인 후 기재')}</b></td></tr>
+        <tr><th>② 공사일정</th><td><b>${esc(ec.scheduledDate || '별도 협의')}</b><br><small style="color:#64748b">※ 단, 아파트 입주예정일 지연 등 부득이한 사정이 발생한 경우 "소비자"와 "시공업자"는 합의하여 공사 완공일자를 조정할 수 있다.</small></td></tr>
+        <tr><th>③ 총 공사금액</th><td><b style="font-size:10.5pt;color:#0f172a">${money(ec.totalAmount)}</b> (부가가치세 포함) · ${esc(ec.productName || 'KCC 홈씨씨 창호')} (${esc(ec.quoteNo || '')})</td></tr>
+        <tr><th>계약 방식</th><td><b>${typeLabel}</b></td></tr>
+        <tr><th>결제 조건</th><td>${payConditionHtml}</td></tr>
+        <tr><th>안내사항</th><td><div>- 납부계좌번호 : <b>(KB국민) 421701-04-286350 / (주)라이프앤조이</b></div>${extraGuideHtml}<div style="text-align:right;font-style:italic;color:#64748b;margin-top:2px">*현금영수증 발행 가능합니다.</div></td></tr>
+      </table>
+      <p>④ "시공업자"는 제3조 제3항의 공사금액을 원자재 가격 상승 등을 이유로 인상할 수 없다.<br>
+      ⑤ 공사의 범위 및 공사의 내역 : "시공업자"는 "소비자"가 쉽게 이해할 수 있도록 소비자에게 공사의 범위와 물량, 시공자재의 제품, 규격 등을 기재한 별도의 내역서(모바일 최종견적서)를 제출하여야 한다.<br>
+      ⑥ 창호 공사의 경우에는 시공자재의 제품명(제조사), 제품색상, 유리두께, 유리색상 등을 구체적으로 기재한다.</p>
+    </div>
+
+    <div class="article-block">
+      <h4>제4조("시공업자"의 의무)</h4>
+      <p>① "시공업자"는 제3조의 계약내용을 준수하여 공사를 완료하여야 한다.<br>② "시공업자"는 공사완료 후 당초 설계서에 의한 공사내용이 계약내용과 이상이 없음을 "소비자"에게 확인시켜야 한다.<br>③ "시공업자"는 제10조 규정에 따라 하자보수의 책임을 진다.</p>
+    </div>
+
+    <div class="article-block">
+      <h4>제5조("소비자"의 의무)</h4>
+      <p>① "소비자"는 제3조 제3항의 공사금액을 정해진 기일에 "시공업자"에게 지급하여야 한다.<br>② "소비자"는 공사금액을 지급함에 있어 하자가 발견되었을 경우 "소비자"는 하자의 보수나 하자보수에 갈음하는 금액을 "시공업자"에게 청구할 수 있으며, 이를 청구한 경우 "소비자"는 "시공업자"가 하자를 보수하거나 하자보수에 갈음하는 금액을 지급할 때까지 그에 상응하는 공사금액의 지급을 거절할 수 있다.</p>
+    </div>
+
+    <div class="article-block">
+      <h4>제6조(지연배상)</h4>
+      <p>① "소비자"가 공사금액의 지급을 지연한 경우 "소비자"는 연체일로부터 실제 지급일까지 (18)%의 연체이율을 적용한 지연손해금을 "시공업자"에게 지급하여야 한다. 다만, 연체이율은 시중은행 일반자금 대출의 연체이율 범위내에서 정하도록 한다.<br>② "시공업자"가 계약서에서 정한 공사완료 일자를 준수하지 않을 경우 "시공업자"는 "소비자"가 공사완료 이전까지 지급한 금액에 대하여 공사지연일로부터 최종 공사완공일까지 기간에 전항의 연체이율을 적용한 지연손해금을 "소비자"에게 지급하여야 한다.</p>
+    </div>
+
+    <div class="article-block">
+      <h4>제7조(계약해제 및 위약금)</h4>
+      <p>① "소비자" 또는 "시공업자"는 다음 각 호의 어느 하나에 해당하는 경우 상대방에게 서면으로 즉시 계약을 해제할 수 있다.<br>가) "시공업자"의 책임 있는 사유로 공사완료일 내에 공사를 완성할 가능성이 없음이 명백한 경우<br>나) "소비자" 또는 "시공업자"가 계약조건을 위반하여 그 위반으로 계약의 목적을 달성할 수 없을 경우<br>② "소비자"는 "시공업자"가 정당한 사유 없이 착공을 지연한 경우 상당한 기간을 정하여 서면으로 계약의 이행을 최고한 후 동 기간 내에 계약이 이행되지 아니한 때 계약을 해제할 수 있다.<br>③ "소비자" 또는 "시공업자"의 귀책사유로 계약이 해제된 경우 "소비자" 또는 "시공업자"는 다음 각 호의 규정에 의한 위약금을 상대방에게 지급하여야 한다.<br>가) 계약 또는 계약 후 실측만 한 경우 : 총 공사금액의 ( 5 )% (단, 총 공사금액의 10%를 초과할 수 없음)<br>나) 제작 또는 공사에 착수한 경우 : 실 손해액 배상</p>
+    </div>
+
+    <div class="article-block">
+      <h4>제8조(공사변경)</h4>
+      <p>① "시공업자"는 공사의 설계 및 자재변경 등으로 인하여 계약한 제품의 공급이 불가능할 경우 변경 시공할 내역을 "소비자"에게 통보하고, "소비자"와 협의한 후 동질·동가의 제품으로 시공할 수 있다. 다만, 이를 이유로 제3조 3항의 공사금액을 인상할 수 없다.<br>② "소비자"의 사정에 의하여 공사내용이 변경되는 경우 "소비자"와 "시공업자"는 협의하여 변경할 수 있고, 공사내용의 변경으로 발생하는 추가비용은 "소비자"가 지급한다.</p>
+    </div>
+
+    <div class="article-block">
+      <h4>제9조(양도양수)</h4>
+      <p>① "소비자"는 매매 등 계약의 이행에 영향을 미치는 사유가 발생하였을 때에는 "시공업자"에게 서면으로 통지하여야 한다.<br>② "소비자"의 건축물에 대한 매매 등 소유권 이전이 발생한 경우 "소비자"와 "시공업자"는 본 계약이 소유권을 이전받는 자에게 승계되도록 노력하여야 한다. 다만, 본 계약이 승계되지 아니한 경우 "소비자" 또는 "시공업자"는 계약을 해제할 수 있고 "소비자"는 제7조 제2항에 따른 위약금을 "시공업자"에게 지급하여야 한다.</p>
+    </div>
+
+    <div class="article-block">
+      <h4>제10조(하자보수)</h4>
+      <p>① "시공업자"는 공사완료 후, 균열, 누수, 파손 등의 하자가 발생하였을 때 다음 각 호에 해당하는 기간(이하 '무상 수리기간')에는 무상 수리를 해주어야 한다. 다만 무상 수리기간 중 "소비자"의 사용상 부주의로 하자가 발생하여 "소비자"가 "시공업자"에게 수리를 청구한 경우, "시공업자"는 수리에 응하되 그 비용은 "소비자"가 부담한다.<br>가) 실내건축 공사 : 공사 종료 후 1년 이내<br>나) 창호 공사 : 공사 종료 후 2년 이내(유리는 1년)<br>② "시공업자"는 무상 수리기간이 지난 후 발생한 하자에 대하여 "소비자"가 수리를 요청하는 경우 "소비자"의 비용 부담으로 유상수리 할 수 있다.<br>③ "시공업자"가 공사에 사용한 제품이 계약서상의 규격에 미달할 경우 "소비자"는 "시공업자"에게 교체시공이나 공사금액 차액 환급 등의 손해배상을 "시공업자"에게 청구할 수 있다.</p>
+    </div>
+
+    <div class="article-block">
+      <h4>제11조(분쟁의 해결)</h4>
+      <p>이 계약서에서 규정하지 않은 사항과 해석에 관하여는 건설산업기본법, 약관의 규제 등에 관한 법률, 공정거래위원회가 정하는 소비자 보호지침 및 관계법령 또는 상관례에 따른다.</p>
+    </div>
+
+    <div class="article-block">
+      <h4>제12조(관할법원)</h4>
+      <p>이 계약과 관련된 분쟁에 관한 소송은 민사소송법상의 관할법원에 제기하여야 한다.</p>
+    </div>
+
+    <div class="article-block">
+      <h4>특약사항</h4>
+      <div class="guide-box">${esc(ec.specialTerms || '별도 특약사항 없음').replace(/\r?\n/g, '<br>')}</div>
+    </div>
+
+    <div class="notice-box">
+      <b>&lt;소비자 유의사항&gt;</b><br>
+      공사예정금액이 1,500만원 이상인 경우에는 사업자가 「건설산업기본법」에 따라 전문건설업에 등록한 업체인지 확인(건설업등록증 및 건설업수첩)하는 것이 좋습니다.
+    </div>
+
+    <p class="closing-line">위 계약의 내용을 증명하기 위하여 계약서 2통을 작성하여 "소비자"와 "시공업자"는 각 1통씩 보관한다. <span style="white-space:nowrap">(${esc(signedDateText)})</span></p>
+
+    <div class="parties">
+      <div class="party-box">
+        <h5>[소비자]</h5>
+        <div>주 소 : ${esc(ec.siteAddress || '-')}</div>
+        <div>연락처 : ${esc(ec.customerPhone || '-')}</div>
+        <div class="seal-row">성 명 : <b>${esc(ec.signedByName || ec.customerName || '-')}</b> ${sigHtml}</div>
+        ${ec.signedAt ? `<div style="font-size:8.5pt;color:#047857">전자서명 완료 : ${esc(ec.signedAt)}</div>` : ''}
+      </div>
+      <div class="party-box">
+        <h5>[시공업자]</h5>
+        <div>상 호 : 주식회사 라이프앤조이 (사업자번호 : 388-86-02921)</div>
+        <div>주 소 : 경기도 하남시 덕풍동로 111-21, 10층 1001-1107호(덕풍동, 덕풍동 744 케이앤몰)</div>
+        <div>연락처 : 1588-0883</div>
+        <div class="seal-row">대표자 : <b>김 지 훈</b> <img src="${origin}/assets/econtract/lifenjoy-seal.png" alt="주식회사 라이프앤조이 법인인감" class="seal-img"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="sheet page-break">
+    <div class="appendix-title">
+      <div>첨부 1. 사업자등록증</div>
+      <span>주식회사 라이프앤조이 (388-86-02921)</span>
+    </div>
+    <img src="${origin}/assets/econtract/biz-license.jpg" alt="주식회사 라이프앤조이 사업자등록증" class="appendix-img">
+  </div>
+
+  <div class="sheet page-break">
+    <div class="appendix-title">
+      <div>첨부 2. 법인 계좌개설확인서 (납부계좌)</div>
+      <span>KB국민은행 421701-04-286350 · 주식회사 라이프앤조이</span>
+    </div>
+    <img src="${origin}/assets/econtract/bank-account.png" alt="주식회사 라이프앤조이 법인통장 계좌개설확인서" class="appendix-img">
+  </div>
+</body>
+</html>`;
+
+  const win = window.open('', '_blank');
+  if (!win) {
+    showToast('팝업이 차단되었습니다. 브라우저 팝업 허용 후 다시 눌러주세요.');
+    return;
+  }
+  win.document.open();
+  win.document.write(html);
+  win.document.close();
+  win.onload = () => {
+    setTimeout(() => { try { win.print(); } catch {} }, 350);
+  };
+}
+
+document.getElementById('cd-print-btn')?.addEventListener('click', () => {
+  openOfficialContractPdfWindow(currentQuote?.econtract);
+});
 
 init();

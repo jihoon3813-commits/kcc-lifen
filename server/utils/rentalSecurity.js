@@ -157,7 +157,7 @@ export function resolveCustomerViewer(req) {
 
   try {
     const decoded = jwt.verify(rawToken, config.jwtSecret);
-    if (decoded.scope !== 'customer_quote_viewer' || !decoded.quoteId) return null;
+    if (decoded.scope !== 'customer_quote_viewer' || (!decoded.quoteId && !decoded.accessToken)) return null;
     return { token: rawToken, decoded };
   } catch {
     return null;

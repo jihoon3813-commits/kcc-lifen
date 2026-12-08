@@ -21,6 +21,9 @@ import settingsRoutes from './routes/settings.js';
 import landingRoutes from './routes/landing.js';
 import smsBridgeRoutes from './routes/smsBridge.js';
 import archiveRoutes from './routes/archive.js';
+import econtractsHandler from '../api/contracts/econtracts.js';
+import econtractTemplatesHandler from '../api/contracts/templates.js';
+import contractSignHandler from '../api/public/quotes/contract-sign.js';
 
 // 1. Initialize DB & Seed if empty
 initDatabase();
@@ -71,6 +74,9 @@ app.use((req, res, next) => {
 app.use('/uploads', express.static(config.uploadsDir));
 
 // 3. API Routes
+app.all('/api/contracts/econtracts', econtractsHandler);
+app.all('/api/contracts/templates', econtractTemplatesHandler);
+app.post('/api/public/quotes/contract-sign', contractSignHandler);
 app.use('/api/auth', authRoutes);
 app.use('/api/customers', customerRoutes);
 app.use('/api/quotes', quoteRoutes);

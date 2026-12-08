@@ -8,6 +8,7 @@ import {
   normalizePhone,
   signCustomerViewerToken,
 } from "../../_lib/publicQuoteHelper.js";
+import { attachMobileProgressAndContract } from "../../_lib/econtractHelper.js";
 
 export default async function handler(req, res) {
   setCors(res);
@@ -69,7 +70,12 @@ export default async function handler(req, res) {
     });
 
     const viewerToken = signCustomerViewerToken(bundle);
-    const safeQuote = formatBundleSafeQuote(bundle);
+    const safeQuote = await attachMobileProgressAndContract(
+      convexClient,
+      api,
+      bundle,
+      formatBundleSafeQuote(bundle)
+    );
 
     issueCustomerSessionCookie(res, req, viewerToken);
     res.setHeader("Cache-Control", "no-store");
