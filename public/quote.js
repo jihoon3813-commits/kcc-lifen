@@ -1530,7 +1530,8 @@ function openContractDialog() {
   if (!cd) return;
 
   const cSum = getContractTypeSummary(ec);
-  document.getElementById('contract-dialog-title').textContent = ec.templateName || '실내건축·창호 공사 표준계약서';
+  const cleanTitle = String(ec.templateName || '실내건축·창호 공사 표준계약서').replace(/\s*\(공정위\s*제10079호\)\s*/g, '').trim();
+  document.getElementById('contract-dialog-title').textContent = cleanTitle || '실내건축·창호 공사 표준계약서';
   document.getElementById('cd-subtitle').textContent = ec.isSigned
     ? '체결 완료된 전자계약서 내역입니다.'
     : '계약 내용을 꼼꼼히 확인하신 후 하단에 전자서명을 진행해 주세요.';

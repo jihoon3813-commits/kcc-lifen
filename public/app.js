@@ -3735,7 +3735,7 @@ function openTemplateMobilePreviewDialog(tplId, contractType = 'lump_sum') {
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
             <span style="font-size:10.5px;font-weight:800;color:#e96c23;letter-spacing:0.06em">공정거래위원회 표준약관 제10079호</span>
           </div>
-          <h4 style="margin:0 0 4px;font-size:16.5px;font-weight:800;color:#0f172a">${esc(sample.templateName)}</h4>
+          <h4 style="margin:0 0 4px;font-size:16.5px;font-weight:800;color:#0f172a">${esc(String(sample.templateName || '실내건축·창호 공사 표준계약서').replace(/\s*\(공정위\s*제10079호\)\s*/g, '').trim())}</h4>
           <p style="margin:0 0 12px;font-size:12px;color:#64748b">계약 내용을 꼼꼼히 확인하신 후 하단에 전자서명을 진행해 주세요.</p>
           <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:10px;margin-bottom:12px;font-size:11px">
             <div><span style="color:#64748b;display:block">계약번호 · 방식</span><strong style="color:#0f172a">${esc(sample.contractNo)} (${typeLabel})</strong></div>
