@@ -131,3 +131,17 @@ dialog{width:calc(100% - 40px);max-width:520px;max-height:calc(100dvh - 50px);bo
     font-size: 21px;
   }
 }
+
+.form-submit-error {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  border: 1px solid #e8c4b8;
+  background: #fdf3ef;
+  color: #9e381c;
+  font-size: 12px;
+  line-height: 1.55;
+}
+.form-submit-error[hidden] {
+  display: none;
+}

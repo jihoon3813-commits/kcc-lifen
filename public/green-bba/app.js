@@ -2,7 +2,22 @@
   const $ = s => document.querySelector(s);
   const metaPixelId = $('meta[name="meta-pixel-id"]')?.content.trim();
   const trackedReceipts = new Set();
+  const trackedConsultationReceipts = new Set();
   let metaInitialized = false;
+
+  function trackConsultationSubmitSuccess(receipt, channel) {
+    if (receipt?.success !== true ||
+        receipt.alreadySubmitted || !Number.isSafeInteger(receipt.receiptId) ||
+        receipt.receiptId <= 0 || trackedConsultationReceipts.has(receipt.receiptId)) return;
+
+    window.dataLayer = window.dataLayer || [];
+    window.dataLayer.push({
+      event: 'consultation_submit_success',
+      landing_type: 'green_bba',
+      channel: channel || 'green_bba'
+    });
+    trackedConsultationReceipts.add(receipt.receiptId);
+  }
 
   function trackStoredLead(receipt) {
     if (!/^\d+$/.test(metaPixelId) || receipt?.success !== true ||
@@ -254,6 +269,7 @@
       result.scrollIntoView({ behavior: 'smooth', block: 'start' });
       if (receiptStored && !isPreviewMode) {
         try { trackStoredLead(resData); } catch (error) { console.warn('Meta Lead tracking failed', error); }
+        try { trackConsultationSubmitSuccess(resData, currentCh); } catch (error) { console.warn('GTM consultation_submit_success tracking failed', error); }
       }
     } finally {
       if (submitBtn) submitBtn.disabled = false;

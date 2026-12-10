@@ -90,6 +90,9 @@ body.locked{overflow:hidden}
 .wr-drawer-desc{font-size:13.5px;line-height:1.5;color:var(--muted);margin:6px 0 12px}
 .wr-note-tag{background:var(--bg2);border:1px solid var(--line);border-radius:10px;padding:9px 12px;font-size:12px;font-weight:600;color:var(--acc-text);margin-bottom:14px}
 .wr-form{display:grid;gap:10px}
+.wr-form[hidden]{display:none}
+.wr-form .wr-submit{scroll-margin-bottom:18px}
+.wr-form-error{white-space:pre-line;margin:4px 0 0;padding:12px 14px;border-radius:10px;background:#fff3ef;color:#982e1e;font-size:14px;line-height:1.5;font-weight:600;overflow-wrap:anywhere}
 .wr-form label{font-size:13px;font-weight:700;color:var(--fg);margin-top:4px}
 .wr-form label span{color:#d94848}
 .wr-form input[type="text"],.wr-form input[type="tel"],.wr-form select{width:100%;box-sizing:border-box;padding:12px 14px;border-radius:10px;border:1px solid var(--line);background:var(--bg);font:500 15px/1.4 "Pretendard",sans-serif;color:var(--fg)}
@@ -619,6 +622,7 @@ document.fonts&&document.fonts.ready.then(fitStage);
         <span>[필수] 개인정보 수집 및 이용에 동의합니다.<small>입력하신 정보는 KCC 홈씨씨 창호 렌탈 상담 안내 목적으로만 활용됩니다.</small></span>
       </label>
       <button type="button" id="privacy-open" class="wr-privacy-link">개인정보 수집·이용 안내 보기</button>
+      <p id="submit-error" class="wr-form-error" role="alert" hidden></p>
       <button type="submit" id="submit-btn" class="wr-submit"><span id="submit-label">무료 상담 신청하기</span> <span>→</span></button>
     </form>
     <div id="form-result" class="wr-result" hidden role="status">
@@ -647,5 +651,5 @@ document.fonts&&document.fonts.ready.then(fitStage);
     <button type="button" class="wr-submit close-privacy">확인했습니다</button>
   </div>
 </dialog>
-<script src="/rental/app.js" nonce="d46086cb127d723db5e4633c01340702" defer></script>
+<script src="/rental/app.js?v=20261210-1" nonce="d46086cb127d723db5e4633c01340702" defer></script>
 </body></html>

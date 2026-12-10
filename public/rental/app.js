@@ -52,6 +52,14 @@
   const dialog = $('#consult-dialog');
   const form = $('#consult-form');
   const result = $('#form-result');
+  const submitError = $('#submit-error');
+  const modeTag = $('#rental-mode-tag');
+  const submitBtn = $('#submit-btn');
+  const submitLabel = $('#submit-label');
+  const defaultLabel = submitLabel.textContent;
+  const resultDesc = $('#result-desc');
+  const defaultDescription = resultDesc.textContent;
+  const details = $('#form-result-details');
 
   // URL query & analytics tracking (persist within session)
   const urlParams = new URLSearchParams(window.location.search);
@@ -119,22 +127,22 @@
       .then(r => r.json())
       .then(data => {
         if (data?.partner?.name) {
-          const tag = $('#rental-mode-tag');
-          if (tag) tag.textContent = `${data.partner.name} 전용 접수 · 담당자가 순차적으로 연락드립니다.`;
+          if (modeTag) modeTag.textContent = `${data.partner.name} 전용 접수 · 담당자가 순차적으로 연락드립니다.`;
         }
       }).catch(() => {});
   }
 
   function openConsult(type) {
     const sel = $('#consult-type');
-    if (sel && type) {
+    if (sel && type && submitError.hidden && !submitBtn.disabled) {
       sel.value = Array.from(sel.options).some(o => o.value === type) ? type : '창호 렌탈 월 납입금 상담';
     }
     form.hidden = false;
     result.hidden = true;
     dialog.showModal();
     document.body.classList.add('locked');
-    dialog.scrollTop = 0;
+    if (submitError.hidden) dialog.scrollTop = 0;
+    else submitBtn.scrollIntoView({ block: 'nearest' });
   }
 
   const mainCta = $('#ctaBtn');
@@ -170,15 +178,38 @@
       : n.length > 3 ? n.slice(0, 3) + '-' + n.slice(3) : n;
   });
 
-  form?.addEventListener('submit', async e => {
+  // The legacy API can return 201 and a temporary number even on a failed write.
+  async function submitConsultation(payload) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 20000);
+    try {
+      const response = await fetch('/api/landing/submit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+        signal: controller.signal
+      });
+      if (!response.ok) return null;
+      const receipt = await response.json();
+      if (receipt?.success !== true || receipt.persisted !== true ||
+          !Number.isSafeInteger(receipt.receiptId) || receipt.receiptId <= 0) return null;
+      return receipt;
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  const customerName = $('#customer-name');
+  customerName.addEventListener('input', () => customerName.setCustomValidity(''));
+
+  form.addEventListener('submit', async e => {
     e.preventDefault();
+    if (submitBtn.disabled || form.hidden) return;
+    customerName.setCustomValidity(customerName.value.trim().length < 2
+      ? '성함을 두 글자 이상 입력해 주세요.' : '');
     if (!form.reportValidity()) return;
-    const submitBtn = $('#submit-btn');
-    if (submitBtn?.disabled) return;
-    const submitLabel = $('#submit-label');
-    const origLabel = submitLabel ? submitLabel.textContent : '무료 상담 신청하기';
-    if (submitBtn) submitBtn.disabled = true;
-    if (submitLabel) submitLabel.textContent = '상담 접수 처리 중...';
 
     const data = new FormData(form);
     const consultType = String(data.get('type') || '창호 렌탈 월 납입금 상담').trim();
@@ -196,84 +227,52 @@
       utm_campaign: currentUtmCampaign
     };
 
-    let resData = null;
-    let submitSuccess = false;
-    let receiptStored = false;
+    submitError.hidden = true;
+    submitError.textContent = '';
+    result.hidden = true;
+    details.replaceChildren();
+    submitBtn.disabled = true;
+    submitLabel.textContent = '상담 접수 처리 중...';
+    const fields = form.querySelectorAll('input, select');
+    fields.forEach(field => { field.disabled = true; });
     try {
-      try {
-        const res = await fetch('/api/landing/submit', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload)
-        });
-        if (res.ok) {
-          resData = await res.json().catch(() => null);
-          if (resData && (resData.success || resData.receiptId)) submitSuccess = true;
-          receiptStored = resData?.persisted === true;
-        }
-      } catch {}
-
-      const _host = String(window.location.hostname || '').toLowerCase();
-      const _isDevHost = !_host || _host === 'localhost' || _host === '127.0.0.1' || _host === '::1' || _host.endsWith('.local') || /^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(_host) || (_host.endsWith('.vercel.app') && _host !== 'kcc-lifen.vercel.app');
-      if (!submitSuccess && !_isDevHost) {
-        try {
-          const cloudRes = await fetch('https://savory-hedgehog-927.convex.site/api/landing/submit', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload)
-          });
-          if (cloudRes.ok) {
-            resData = await cloudRes.json().catch(() => null);
-            if (resData && (resData.success || resData.receiptId)) submitSuccess = true;
-            receiptStored = resData?.success === true;
-          }
-        } catch {}
+      const resData = await submitConsultation(payload);
+      if (!resData) {
+        modeTag.hidden = true;
+        submitError.textContent = '접수 여부를 확인하지 못했습니다.\n잠시 후 아래 버튼으로 다시 시도해 주세요.';
+        submitError.hidden = false;
+        if (dialog.open) submitBtn.scrollIntoView({ block: 'nearest' });
+        return;
       }
 
-      if (!submitSuccess || !resData) {
-        const localId = Math.floor(3120 + Math.random() * 800);
-        resData = {
-          success: true,
-          receiptId: localId,
-          customerName: payload.name,
-          phone: payload.phone,
-          message: '상담 신청이 정상 접수되었습니다. 담당 상담원이 확인 후 순차적으로 연락드리겠습니다.'
-        };
-        try {
-          const offlineQueue = JSON.parse(localStorage.getItem('kcc_offline_consults') || '[]');
-          offlineQueue.push({ ...payload, receiptId: localId, timestamp: new Date().toISOString() });
-          localStorage.setItem('kcc_offline_consults', JSON.stringify(offlineQueue));
-        } catch {}
-      }
-
-      const resultDesc = $('#result-desc');
-      if (resultDesc && resData.message) resultDesc.textContent = resData.message;
+      modeTag.hidden = false;
+      resultDesc.textContent = resData.message || defaultDescription;
       const rows = [
-        ['접수 번호', `No. ${resData.receiptId || '-'}`],
+        ['접수 번호', `No. ${resData.receiptId}`],
         ['상담 내용', consultType],
         ['이름', resData.customerName || payload.name],
         ['연락처', resData.phone || payload.phone],
         ['설치 지역', payload.region]
       ];
-      const list = $('#form-result-details');
-      list.replaceChildren();
       rows.forEach(([label, value]) => {
         const dt = document.createElement('dt');
         dt.textContent = label;
         const dd = document.createElement('dd');
         dd.textContent = value;
-        list.append(dt, dd);
+        details.append(dt, dd);
       });
       form.hidden = true;
       result.hidden = false;
-      result.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      if (receiptStored && !isPreviewMode) {
+      dialog.scrollTop = 0;
+      if (dialog.open) details.scrollIntoView({ block: 'nearest' });
+      if (!isPreviewMode) {
         try { trackStoredLead(resData); } catch (error) { console.warn('Meta Lead tracking failed', error); }
         try { trackConsultationSubmitSuccess(resData, currentCh); } catch (error) { console.warn('GTM consultation_submit_success tracking failed', error); }
       }
     } finally {
-      if (submitBtn) submitBtn.disabled = false;
-      if (submitLabel) submitLabel.textContent = origLabel;
+      fields.forEach(field => { field.disabled = false; });
+      submitBtn.disabled = false;
+      submitLabel.textContent = submitError.hidden ? defaultLabel : '다시 시도하기';
     }
   });
 

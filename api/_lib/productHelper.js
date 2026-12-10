@@ -98,13 +98,33 @@ export function formatProductsAndLinks(data, user) {
     };
   });
 
+  const linkById = new Map(links.map((ll) => [Number(ll.linkId), ll]));
+  const linkByCode = new Map(links.filter((ll) => ll.code).map((ll) => [ll.code, ll]));
+
   const formattedProducts = products.map((p) => {
     const isGreen = p.code === "PROD_GREEN" || p.code === "PROD_GREEN_BBA" || p.category === "그린리모델링" || String(p.url || "").includes("/green");
-    const views = events.filter(
-      (ev) =>
-        (ev.eventType === "page_view" || ev.eventType === "view") &&
-        ev.productName === p.name
-    ).length;
+    const productLinks = links.filter(
+      (ll) => (ll.productId ? Number(ll.productId) === Number(p.prodId) : ll.productCategory === p.category)
+    );
+    const eventViews = events.filter((ev) => {
+      if (ev.eventType !== "page_view" && ev.eventType !== "view") return false;
+      const evLink = ev.landingLinkId
+        ? linkById.get(Number(ev.landingLinkId))
+        : (ev.channel ? linkByCode.get(ev.channel) : null);
+      if (evLink && evLink.productId) {
+        return Number(evLink.productId) === Number(p.prodId);
+      }
+      return ev.productName === p.name;
+    }).length;
+    const clickOverflow = productLinks.reduce((sum, ll) => {
+      const linkEvViews = events.filter(
+        (ev) =>
+          (ev.eventType === "page_view" || ev.eventType === "view") &&
+          (Number(ev.landingLinkId) === Number(ll.linkId) || (ll.code && ev.channel === ll.code))
+      ).length;
+      return sum + Math.max(0, Number(ll.clicks || 0) - linkEvViews);
+    }, 0);
+    const views = eventViews + clickOverflow;
     const linkCount = formattedLinks.filter(
       (ll) => (ll.productId ? Number(ll.productId) === Number(p.prodId) : ll.productCategory === p.category)
     ).length;

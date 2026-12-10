@@ -1,9 +1,17 @@
 <!doctype html>
 <html lang="ko">
 <head>
+  <!-- Google Tag Manager -->
+  <script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+  new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+  j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+  'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+  })(window,document,'script','dataLayer','GTM-5HV665KM');</script>
+  <!-- End Google Tag Manager -->
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#faf8f3">
+  <meta name="meta-pixel-id" content="998877906026729">
   <meta name="description" content="KCC 홈씨씨 창호 렌탈. 우리 집에 필요한 창호 구성과 월 납입금부터 알아보세요. 평형별 납입 예시부터 제품 성능, 시공 과정, 혜택까지 한눈에 확인하세요.">
   <meta property="og:type" content="website">
   <meta property="og:title" content="KCC 홈씨씨 창호 렌탈 | 좋은 창호, 가벼워진 시작">
@@ -15,12 +23,16 @@
   <link rel="icon" href="https://res.cloudinary.com/lyjyvy54/image/upload/v1794551185/01_full_color_homecc_BI_3_he0alo.png" type="image/png">
   <link rel="preload" href="/landing/assets/pretendard.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/landing/assets/hero.webp" as="image">
-  <link rel="stylesheet" href="/landing/style.css?v=20261113k">
+  <link rel="stylesheet" href="/landing/style.css?v=20261207a">
   <link rel="stylesheet" href="/landing/expanded.css">
-  <script src="/landing/app.js?v=20261113j" defer></script>
+  <script src="/landing/app.js?v=20261207a" defer></script>
   <script src="/landing/expanded.js" defer></script>
 </head>
 <body>
+<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-5HV665KM"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
 <svg class="icon-defs" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><defs>
   <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h15M13 5l7 7-7 7"/></symbol>
   <symbol id="phone" viewBox="0 0 24 24"><path d="m7 3 3 5-3 3c1.5 3 3 4.5 6 6l3-3 5 3-1 4C10 23 1 14 3 4Z"/></symbol>
@@ -225,6 +237,7 @@
       <div class="form-field"><label for="customer-phone">연락처 <span>*</span></label><input id="customer-phone" name="phone" type="tel" inputmode="tel" placeholder="010-0000-0000" autocomplete="tel" maxlength="13" required aria-describedby="phone-error"><small class="field-error" id="phone-error"></small></div>
       <div class="form-row"><div class="form-field"><label for="customer-region">설치 지역 <span>*</span></label><select id="customer-region" name="region" required aria-describedby="region-error"><option value="">시·도 선택</option><option>서울특별시</option><option>경기도</option><option>인천광역시</option><option>부산광역시</option><option>대구광역시</option><option>광주광역시</option><option>대전광역시</option><option>울산광역시</option><option>세종특별자치시</option><option>강원특별자치도</option><option>충청북도</option><option>충청남도</option><option>전북특별자치도</option><option>전라남도</option><option>경상북도</option><option>경상남도</option><option>제주특별자치도</option></select><small class="field-error" id="region-error"></small></div><div class="form-field"><label for="customer-size">평형 <span class="optional">선택</span></label><select id="customer-size" name="size"><option value="">평형 선택</option> <option>20평 미만</option><option>20평대</option><option>30평대</option><option>40평대</option><option>48평 이상</option><option>50평 이상</option><option>잘 모르겠어요</option></select></div></div>
 <details class="optional-fields"><summary><span>설치 장소와 교체 공간을 더 알려주세요 <small>선택</small></span><svg class="icon"><use href="#plus"/></svg></summary><div class="form-row"><div class="form-field"><label for="customer-district">시·군·구</label><input id="customer-district" name="district" type="text" placeholder="예: 하남시 미사동" maxlength="60" autocomplete="address-level2"></div><div class="form-field"><label for="customer-apartment">아파트·건물명</label><input id="customer-apartment" name="apartment" type="text" placeholder="아파트 또는 건물명" maxlength="80"></div></div><div class="form-field"><label for="customer-scope">교체를 고민하는 공간</label><select id="customer-scope" name="scope"><option value="">선택해 주세요</option><option>거실 발코니</option><option>안방 침실</option><option>다용도실·베란다</option><option>거실 확장형</option><option>집 전체</option><option>상담 후 결정</option></select></div></details>      <div class="consent-row"><label><input type="checkbox" id="privacy-consent" required aria-describedby="consent-error"><span><b>[필수]</b> 개인정보 수집 및 이용 동의</span></label><button type="button" class="privacy-button" data-dialog="privacy-dialog">보기</button></div><small id="consent-error" class="field-error"></small>
+      <p class="form-submit-error" id="submit-error" role="alert" aria-live="polite" hidden></p>
       <button class="button full submit-button" type="submit" id="submit-btn"><span id="submit-label">월 납입금 상담 신청하기</span><svg class="icon"><use href="#arrow"/></svg></button>
       <p class="form-note">남겨주신 정보로 KCC 홈씨씨 창호 전문 상담원이 순차적으로 연락드립니다.<br>빠른 상담은 <a href="tel:15880883">1588-0883</a>으로 문의해 주세요.</p>
     </form>
@@ -243,6 +256,7 @@
     <div class="form-row"><div class="form-field"><label for="modal-customer-region">설치 지역 <span>*</span></label><select id="modal-customer-region" name="region" required aria-describedby="modal-region-error"><option value="">시·도 선택</option><option>서울특별시</option><option>경기도</option><option>인천광역시</option><option>부산광역시</option><option>대구광역시</option><option>광주광역시</option><option>대전광역시</option><option>울산광역시</option><option>세종특별자치시</option><option>강원특별자치도</option><option>충청북도</option><option>충청남도</option><option>전북특별자치도</option><option>전라남도</option><option>경상북도</option><option>경상남도</option><option>제주특별자치도</option></select><small class="field-error" id="modal-region-error"></small></div><div class="form-field"><label for="modal-customer-size">평형 <span class="optional">선택</span></label><select id="modal-customer-size" name="size"><option value="">평형 선택</option><option>20평 미만</option><option>20평대</option><option>30평대</option><option>40평대</option><option>48평 이상</option><option>50평 이상</option><option>잘 모르겠어요</option></select></div></div>
     <details class="optional-fields" id="modal-optional-fields"><summary><span>설치 장소와 교체 공간을 더 알려주세요 <small>선택</small></span><svg class="icon"><use href="#plus"/></svg></summary><div class="form-row"><div class="form-field"><label for="modal-customer-district">시·군·구</label><input id="modal-customer-district" name="district" type="text" placeholder="예: 하남시 미사동" maxlength="60" autocomplete="address-level2"></div><div class="form-field"><label for="modal-customer-apartment">아파트·건물명</label><input id="modal-customer-apartment" name="apartment" type="text" placeholder="아파트 또는 건물명" maxlength="80"></div></div><div class="form-field"><label for="modal-customer-scope">교체를 고민하는 공간</label><select id="modal-customer-scope" name="scope"><option value="">선택해 주세요</option><option>거실 발코니</option><option>안방 침실</option><option>다용도실·베란다</option><option>거실 확장형</option><option>집 전체</option><option>상담 후 결정</option></select></div></details>
     <div class="consent-row"><label><input type="checkbox" id="modal-privacy-consent" required aria-describedby="modal-consent-error"><span><b>[필수]</b> 개인정보 수집 및 이용 동의</span></label><button type="button" class="privacy-button" data-dialog="privacy-dialog">보기</button></div><small id="modal-consent-error" class="field-error"></small>
+    <p class="form-submit-error" id="modal-submit-error" role="alert" aria-live="polite" hidden></p>
     <button class="button full submit-button" type="submit" id="modal-submit-btn"><span id="modal-submit-label">월 납입금 상담 신청하기</span><svg class="icon"><use href="#arrow"/></svg></button>
     <p class="form-note">남겨주신 정보로 KCC 홈씨씨 창호 전문 상담원이 순차적으로 연락드립니다.<br>빠른 상담은 <a href="tel:15880883">1588-0883</a>으로 문의해 주세요.</p>
   </form>

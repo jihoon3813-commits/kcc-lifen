@@ -4947,6 +4947,14 @@ function productsPage(){
   ` : '';
 
 function doesCustomerBelongToProduct(c, p, links = []) {
+  const linkCode = c.landingLinkCode || c.source;
+  const linkedObj = c.landingLinkId
+    ? links.find(ll => Number(ll.id) === Number(c.landingLinkId))
+    : (linkCode ? links.find(ll => ll.code && ll.code === linkCode) : null);
+  if (linkedObj && linkedObj.productId) {
+    return Number(linkedObj.productId) === Number(p.id);
+  }
+
   const isWindowRentalProduct = p.code === 'PROD_WINDOW_RENTAL' || String(p.url || '').includes('/rental') || p.name === 'KCC 홈씨씨 창호 렌탈';
   const isWindowRentalLead =
     c.source === 'window_rental' ||
@@ -4971,12 +4979,6 @@ function doesCustomerBelongToProduct(c, p, links = []) {
     String(c.title || '').includes('그린리모델링');
   if (isGreenLead) return isGreenProduct;
 
-  const linkedObj = c.landingLinkId
-    ? links.find(ll => Number(ll.id) === Number(c.landingLinkId))
-    : (c.source ? links.find(ll => ll.code && ll.code === c.source) : null);
-  if (linkedObj && linkedObj.productId) {
-    return Number(linkedObj.productId) === Number(p.id);
-  }
   if (isBbaProduct || isGreenProduct || isWindowRentalProduct) return false;
   return c.product === p.category || c.product === p.name;
 }

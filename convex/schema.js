@@ -337,6 +337,39 @@ export default defineSchema({
     .index("by_status", ["status"])
     .index("by_createdAt", ["createdAt"]),
 
+  // 22-1. 010-2666-0883 문자 문의 대화방 (고객 전화번호별 스레드)
+  smsThreads: defineTable({
+    phone: v.string(), // 정규화된 숫자 (예: '01012345678')
+    displayPhone: v.string(), // 표시용 번호 (예: '010-1234-5678')
+    lastMessage: v.string(),
+    lastDirection: v.string(), // 'inbound' | 'outbound'
+    lastTimestamp: v.number(),
+    unreadCount: v.number(),
+    deviceName: v.optional(v.string()),
+    updatedAt: v.number(),
+  })
+    .index("by_phone", ["phone"])
+    .index("by_lastTimestamp", ["lastTimestamp"]),
+
+  // 22-2. 010-2666-0883 문자 문의 양방향 메시지 로그 (폰 수신/발신 + 웹 발신 통합)
+  smsMessages: defineTable({
+    phone: v.string(), // 정규화된 숫자
+    rawPhone: v.optional(v.string()),
+    direction: v.string(), // 'inbound' | 'outbound'
+    message: v.string(),
+    source: v.string(), // 'phone_inbound' | 'phone_outbound' | 'web_outbound'
+    status: v.string(), // 'received' | 'pending' | 'processing' | 'sent' | 'failed'
+    outboxId: v.optional(v.string()),
+    senderName: v.optional(v.string()),
+    deviceName: v.optional(v.string()),
+    errorMessage: v.optional(v.string()),
+    timestamp: v.number(),
+    createdAt: v.number(),
+  })
+    .index("by_phone_and_timestamp", ["phone", "timestamp"])
+    .index("by_timestamp", ["timestamp"])
+    .index("by_outboxId", ["outboxId"]),
+
   // 23. 오삭제 100% 원복용 영구 복구 보관함 (모든 삭제 데이터의 원본 + 하위 품목 전체 보존)
   deletedArchives: defineTable({
     archiveType: v.string(), // 'quote' | 'quote_inquiry' | 'project' | 'contract' | 'landing_link' | 'partner' | 'setting'

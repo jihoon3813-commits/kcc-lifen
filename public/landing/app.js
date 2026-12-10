@@ -2,6 +2,65 @@
 const $ = (selector, context = document) => context.querySelector(selector);
 const $$ = (selector, context = document) => [...context.querySelectorAll(selector)];
 
+const metaPixelId = $('meta[name="meta-pixel-id"]')?.content.trim();
+const trackedReceipts = new Set();
+const trackedConsultationReceipts = new Set();
+let metaInitialized = false;
+
+function isValidPersistedReceipt(receipt) {
+  return Boolean(
+    receipt &&
+    receipt.success === true &&
+    Number.isSafeInteger(receipt.receiptId) &&
+    receipt.receiptId > 0
+  );
+}
+
+function trackConsultationSubmitSuccess(receipt, channel) {
+  if (!isValidPersistedReceipt(receipt) ||
+      receipt.alreadySubmitted ||
+      trackedConsultationReceipts.has(receipt.receiptId)) return;
+
+  window.dataLayer = window.dataLayer || [];
+  window.dataLayer.push({
+    event: 'consultation_submit_success',
+    landing_type: 'rental',
+    channel: channel || 'direct'
+  });
+  trackedConsultationReceipts.add(receipt.receiptId);
+}
+
+function trackStoredLead(receipt) {
+  if (!/^\d+$/.test(metaPixelId || '') ||
+      !isValidPersistedReceipt(receipt) ||
+      receipt.alreadySubmitted ||
+      trackedReceipts.has(receipt.receiptId)) return;
+
+  if (!window.fbq) {
+    function fbq() {
+      if (fbq.callMethod) fbq.callMethod.apply(fbq, arguments);
+      else fbq.queue.push(arguments);
+    }
+    fbq.queue = [];
+    fbq.push = fbq;
+    fbq.loaded = true;
+    fbq.version = '2.0';
+    window.fbq = fbq;
+    window._fbq = window._fbq || fbq;
+    const script = document.createElement('script');
+    script.async = true;
+    script.src = 'https://connect.facebook.net/en_US/fbevents.js';
+    document.head.appendChild(script);
+  }
+  if (!metaInitialized) {
+    window.fbq('set', 'autoConfig', false, metaPixelId);
+    window.fbq('init', metaPixelId);
+    metaInitialized = true;
+  }
+  window.fbq('trackSingle', metaPixelId, 'Lead', {}, { eventID: `rental-lead-${receipt.receiptId}` });
+  trackedReceipts.add(receipt.receiptId);
+}
+
 const menuButton = $('.menu-toggle');
 const mobileMenu = $('#mobile-menu');
 function closeMenu() {
@@ -295,6 +354,7 @@ function setupConsultForm({
   purposeName,
   submitBtnSelector,
   submitLabelSelector,
+  submitErrorSelector,
   isModal = false
 }) {
   const form = $(formSelector);
@@ -304,6 +364,19 @@ function setupConsultForm({
   const phoneInput = $(phoneSelector);
   const regionInput = $(regionSelector);
   const consentInput = $(consentSelector);
+  const submitErrorEl = $(submitErrorSelector);
+
+  const clearSubmitError = () => {
+    if (!submitErrorEl) return;
+    submitErrorEl.textContent = '';
+    submitErrorEl.hidden = true;
+  };
+
+  const showSubmitError = message => {
+    if (!submitErrorEl) return;
+    submitErrorEl.textContent = message;
+    submitErrorEl.hidden = false;
+  };
 
   const formFields = [
     { input: nameInput, error: $(nameErrorSelector), valid: input => input.value.trim().length >= 2, message: '성함을 두 글자 이상 입력해 주세요.' },
@@ -314,19 +387,24 @@ function setupConsultForm({
 
   formFields.forEach(field => {
     field.input.addEventListener(field.input.type === 'checkbox' || field.input.tagName === 'SELECT' ? 'change' : 'input', () => {
+      clearSubmitError();
       if (field.input.getAttribute('aria-invalid') === 'true') validate(field);
     });
   });
 
   form.addEventListener('submit', async event => {
     event.preventDefault();
+    clearSubmitError();
+
+    const submitBtn = $(submitBtnSelector) || $('.submit-button', form);
+    if (submitBtn?.disabled) return;
+
     const invalid = formFields.filter(field => !validate(field));
     if (invalid.length) {
       invalid[0].input.focus();
       return;
     }
 
-    const submitBtn = $(submitBtnSelector) || $('.submit-button', form);
     const submitLabel = $(submitLabelSelector);
     const origText = submitLabel ? submitLabel.textContent : '';
 
@@ -351,7 +429,9 @@ function setupConsultForm({
       };
 
       let data = null;
-      let submitSuccess = false;
+      let receiptStored = false;
+      let serverErrorMessage = '';
+      let clientValidationError = false;
 
       // 1. First attempt: relative endpoint /api/landing/submit
       try {
@@ -360,9 +440,17 @@ function setupConsultForm({
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload)
         });
+        const parsed = await res.json().catch(() => null);
         if (res.ok) {
-          data = await res.json().catch(() => null);
-          if (data && (data.success || data.receiptId)) submitSuccess = true;
+          data = parsed;
+          if (data?.persisted === true && isValidPersistedReceipt(data)) {
+            receiptStored = true;
+          }
+        } else {
+          if (parsed?.error) serverErrorMessage = String(parsed.error);
+          if (res.status >= 400 && res.status < 500) {
+            clientValidationError = true;
+          }
         }
       } catch (e1) {
         console.warn('Primary submit endpoint unreachable, trying cloud endpoint...', e1);
@@ -371,38 +459,35 @@ function setupConsultForm({
       // 2. Second attempt: Convex Cloud HTTP endpoint fallback (운영 환경에서만 허용)
       const _host = String(window.location.hostname || '').toLowerCase();
       const _isDevHost = !_host || _host === 'localhost' || _host === '127.0.0.1' || _host === '::1' || _host.endsWith('.local') || /^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(_host) || (_host.endsWith('.vercel.app') && _host !== 'kcc-lifen.vercel.app');
-      if (!submitSuccess && !_isDevHost) {
+      if (!receiptStored && !clientValidationError && !_isDevHost) {
         try {
           const cloudRes = await fetch('https://savory-hedgehog-927.convex.site/api/landing/submit', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload)
           });
+          const cloudData = await cloudRes.json().catch(() => null);
           if (cloudRes.ok) {
-            data = await cloudRes.json().catch(() => null);
-            if (data && (data.success || data.receiptId)) submitSuccess = true;
+            data = cloudData;
+            // The direct Convex endpoint returns 201 only after committing the mutation.
+            if (isValidPersistedReceipt(data)) {
+              receiptStored = true;
+            }
+          } else if (cloudData?.error && !serverErrorMessage) {
+            serverErrorMessage = String(cloudData.error);
           }
         } catch (e2) {
-          console.warn('Cloud submit endpoint unreachable, storing locally...', e2);
+          console.warn('Cloud submit endpoint unreachable.', e2);
         }
       }
 
-      // 3. Fallback: If both network endpoints failed, guarantee client receipt & store locally
-      if (!submitSuccess || !data) {
-        const localId = Math.floor(3120 + Math.random() * 800);
-        data = {
-          success: true,
-          receiptId: localId,
-          customerName: payload.name,
-          phone: payload.phone,
-          purpose: payload.purpose === 'measure' ? '무료 방문실측 예약' : '월 납입금 견적상담',
-          message: '상담 신청이 정상 접수되었습니다. 담당 상담원이 확인 후 빠른 시일 내에 순차적으로 연락드리겠습니다.'
-        };
-        try {
-          const offlineQueue = JSON.parse(localStorage.getItem('kcc_offline_consults') || '[]');
-          offlineQueue.push({ ...payload, receiptId: localId, timestamp: new Date().toISOString() });
-          localStorage.setItem('kcc_offline_consults', JSON.stringify(offlineQueue));
-        } catch {}
+      // Never show completion or fire conversion unless the server confirmed persistence
+      if (!receiptStored || !data) {
+        showSubmitError(
+          serverErrorMessage ||
+          '일시적인 네트워크 또는 서버 오류로 상담 접수가 저장되지 않았습니다. 입력하신 내용은 그대로 유지되어 있으니 잠시 후 다시 시도해 주세요. (빠른 상담: 1588-0883)'
+        );
+        return;
       }
 
       const receiptNo = $('#receipt-no');
@@ -423,6 +508,11 @@ function setupConsultForm({
 
       openDialog('#success-dialog');
 
+      if (!isPreviewMode) {
+        try { trackStoredLead(data); } catch (error) { console.warn('Meta Lead tracking failed', error); }
+        try { trackConsultationSubmitSuccess(data, currentCh); } catch (error) { console.warn('GTM consultation_submit_success tracking failed', error); }
+      }
+
       setTimeout(() => {
         $('#consult-form')?.reset();
         $('#modal-consult-form')?.reset();
@@ -432,20 +522,7 @@ function setupConsultForm({
 
     } catch (err) {
       console.error('Submit error:', err);
-      // Even on unexpected error, show confirmation to avoid customer anxiety
-      const receiptNo = $('#receipt-no');
-      if (receiptNo) receiptNo.textContent = `No. ${Math.floor(3120 + Math.random() * 500)}`;
-      const receiptName = $('#receipt-name');
-      if (receiptName) receiptName.textContent = nameInput?.value?.trim() || '고객';
-      const receiptPhone = $('#receipt-phone');
-      if (receiptPhone) receiptPhone.textContent = phoneInput?.value?.trim() || '';
-      const receiptPurpose = $('#receipt-purpose');
-      if (receiptPurpose) receiptPurpose.textContent = '월 납입금 견적상담';
-      if (isModal) {
-        const consultDialog = $('#consult-dialog');
-        if (consultDialog && consultDialog.open) consultDialog.close();
-      }
-      openDialog('#success-dialog');
+      showSubmitError('상담 접수 중 오류가 발생했습니다. 입력하신 내용은 그대로 유지되어 있으니 잠시 후 다시 시도해 주세요. (빠른 상담: 1588-0883)');
     } finally {
       if (submitBtn) submitBtn.disabled = false;
       if (submitLabel) submitLabel.textContent = origText || '월 납입금 상담 신청하기';
@@ -471,6 +548,7 @@ setupConsultForm({
   purposeName: 'purpose',
   submitBtnSelector: '#submit-btn',
   submitLabelSelector: '#submit-label',
+  submitErrorSelector: '#submit-error',
   isModal: false
 });
 
@@ -491,6 +569,7 @@ setupConsultForm({
   purposeName: 'modal-purpose',
   submitBtnSelector: '#modal-submit-btn',
   submitLabelSelector: '#modal-submit-label',
+  submitErrorSelector: '#modal-submit-error',
   isModal: true
 });
 
