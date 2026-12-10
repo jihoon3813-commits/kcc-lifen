@@ -5,6 +5,8 @@
     { "source": "/green", "destination": "/green/index.html" },
     { "source": "/green/", "destination": "/green/index.html" },
     { "source": "/green-bba", "destination": "/green-bba/index.html" },
-    { "source": "/green-bba/", "destination": "/green-bba/index.html" }
+    { "source": "/green-bba/", "destination": "/green-bba/index.html" },
+    { "source": "/rental", "destination": "/rental/index.html" },
+    { "source": "/rental/", "destination": "/rental/index.html" }
   ]
 }

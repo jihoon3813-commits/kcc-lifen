@@ -176,6 +176,15 @@ export const DEFAULT_PRODUCTS = [
     url: "/green-bba",
     active: true,
   },
+  {
+    prodId: 6,
+    name: "KCC 홈씨씨 창호 렌탈",
+    code: "PROD_WINDOW_RENTAL",
+    category: "창호",
+    description: "초기 계약금 0원, 최대 60개월 분납 · 1일 거주 시공 KCC 홈씨씨 창호 렌탈 상세 상담.",
+    url: "/rental",
+    active: true,
+  },
 ];
 
 export async function ensureDefaultProductsInConvex(convexClient, api, existingProducts = []) {
@@ -184,7 +193,10 @@ export async function ensureDefaultProductsInConvex(convexClient, api, existingP
     const existing = byCode.get(prod.code);
     if (!existing) {
       await convexClient.mutation(api.crm.upsertProduct, prod);
-    } else if (prod.code === "PROD_GREEN" && existing.category !== "그린리모델링") {
+    } else if (
+      (prod.code === "PROD_GREEN" && existing.category !== "그린리모델링") ||
+      (prod.code === "PROD_WINDOW_RENTAL" && existing.url !== "/rental")
+    ) {
       await convexClient.mutation(api.crm.upsertProduct, { ...prod, prodId: existing.prodId });
     }
   }

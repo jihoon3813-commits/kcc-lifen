@@ -331,7 +331,7 @@ const PRESERVED_RENTAL_FORM_FIELDS = [
 
 const DEFAULT_LANDING_LINKS = [];
 
-const initial=()=>({customers:[],partners:[],users:[{id:1,username:'admin',name:'김지훈',phone:'010-1111-2222',role:'hq_admin',org:'라이프앤조이',email:'admin@example.com',allowed_menus:[...ALL_MENU_KEYS],active:true}],labels:[{name:'일반',color:'#7194dd'},{name:'긴급',color:'#e88485'},{name:'체크',color:'#c39b56'},{name:'완료',color:'#74b6a1'}],stages:DEFAULT_STAGES.map(x=>({...x})),contractStatuses:DEFAULT_CONTRACT_STATUSES.map(x=>({...x})),notes:{},history:{},quotes:[],applications:[],contracts:[],products:[{id:1,name:'KCC 홈씨씨 창호',code:'PROD_WINDOW',category:'창호',desc:'우리 집에 맞는 창호 교체, 상담부터 시공까지.',url:'/landing/',icon:'window',color:'#edf3f9',views:0,active:true},{id:2,name:'KCC 홈씨씨 키친',code:'PROD_KITCHEN',category:'주방',desc:'생활의 중심이 되는 주방, 맞춤 리모델링 상담.',url:'',icon:'kitchen',color:'#f4f1ec',views:0,active:true},{id:3,name:'KCC 홈씨씨 욕실',code:'PROD_BATH',category:'욕실',desc:'매일의 편안함을 만드는 욕실 리모델링.',url:'',icon:'bath',color:'#edf4f1',views:0,active:false},{id:4,name:'KCC 홈씨씨 그린리모델링',code:'PROD_GREEN',category:'그린리모델링',desc:'정부 이자지원 창호 교체, 조건 확인부터 상담까지.',url:'/green',icon:'leaf',color:'#e6f2ec',views:0,active:true},{id:5,name:'그린리모델링_bba',code:'PROD_GREEN_BBA',category:'그린리모델링',desc:'창호는 새롭게, 이자 부담은 가볍게 · 그린리모델링 이자지원 상세 상담.',url:'/green-bba',icon:'leaf',color:'#e6f2ec',views:0,active:true}],
+const initial=()=>({customers:[],partners:[],users:[{id:1,username:'admin',name:'김지훈',phone:'010-1111-2222',role:'hq_admin',org:'라이프앤조이',email:'admin@example.com',allowed_menus:[...ALL_MENU_KEYS],active:true}],labels:[{name:'일반',color:'#7194dd'},{name:'긴급',color:'#e88485'},{name:'체크',color:'#c39b56'},{name:'완료',color:'#74b6a1'}],stages:DEFAULT_STAGES.map(x=>({...x})),contractStatuses:DEFAULT_CONTRACT_STATUSES.map(x=>({...x})),notes:{},history:{},quotes:[],applications:[],contracts:[],products:[{id:1,name:'KCC 홈씨씨 창호',code:'PROD_WINDOW',category:'창호',desc:'우리 집에 맞는 창호 교체, 상담부터 시공까지.',url:'/landing/',icon:'window',color:'#edf3f9',views:0,active:true},{id:2,name:'KCC 홈씨씨 키친',code:'PROD_KITCHEN',category:'주방',desc:'생활의 중심이 되는 주방, 맞춤 리모델링 상담.',url:'',icon:'kitchen',color:'#f4f1ec',views:0,active:true},{id:3,name:'KCC 홈씨씨 욕실',code:'PROD_BATH',category:'욕실',desc:'매일의 편안함을 만드는 욕실 리모델링.',url:'',icon:'bath',color:'#edf4f1',views:0,active:false},{id:4,name:'KCC 홈씨씨 그린리모델링',code:'PROD_GREEN',category:'그린리모델링',desc:'정부 이자지원 창호 교체, 조건 확인부터 상담까지.',url:'/green',icon:'leaf',color:'#e6f2ec',views:0,active:true},{id:5,name:'그린리모델링_bba',code:'PROD_GREEN_BBA',category:'그린리모델링',desc:'창호는 새롭게, 이자 부담은 가볍게 · 그린리모델링 이자지원 상세 상담.',url:'/green-bba',icon:'leaf',color:'#e6f2ec',views:0,active:true},{id:6,name:'KCC 홈씨씨 창호 렌탈',code:'PROD_WINDOW_RENTAL',category:'창호',desc:'초기 계약금 0원, 최대 60개월 분납 · 1일 거주 시공 KCC 홈씨씨 창호 렌탈 상세 상담.',url:'/rental',icon:'window',color:'#edf3f9',views:0,active:true}],
 landingLinks:[],analytics:null,
 forms:[{id:'rental_privacy',name:'(렌탈) 개인정보 동의서',version:7,pdfPath:'/uploads/forms/form_1794469868135_ctjfux.pdf',fileName:'BSON_제휴영업팀 신용정보동의서_에디터용.pdf',text:DEFAULT_RENTAL_PRIVACY_CONTENT,fieldsConfig:JSON.parse(JSON.stringify(PRESERVED_RENTAL_FORM_FIELDS))}]});
 try{localStorage.removeItem('homecc_crm_v3_demo')}catch{}
@@ -4917,8 +4917,9 @@ function productsPage(){
       <div class="partner-links-grid" style="display:grid;grid-template-columns:repeat(auto-fit, minmax(280px, 1fr));gap:12px;margin-top:14px">
         ${db.products.map(p => {
           const isGreen = p.code === 'PROD_GREEN' || p.code === 'PROD_GREEN_BBA' || (p.url || '').includes('/green');
-          const pSubUrl = isGreen
-            ? `${window.location.origin}${p.url && p.url.startsWith('/') ? p.url : '/green'}?partner=${encodeURIComponent(partnerUsername)}`
+          const isWindowRental = p.code === 'PROD_WINDOW_RENTAL' || (p.url || '').includes('/rental');
+          const pSubUrl = (isGreen || isWindowRental)
+            ? `${window.location.origin}${p.url && p.url.startsWith('/') ? p.url : (isWindowRental ? '/rental' : '/green')}?partner=${encodeURIComponent(partnerUsername)}`
             : `http://${subdomainHost}/landing/?prod=${encodeURIComponent(p.category)}`;
           return `
             <div class="partner-link-card" style="background:#ffffff;border:1px solid ${isGreen ? '#a7d7bc' : '#cbd5e1'};border-radius:10px;padding:14px;display:flex;flex-direction:column;justify-content:space-between;gap:8px">
@@ -4946,6 +4947,14 @@ function productsPage(){
   ` : '';
 
 function doesCustomerBelongToProduct(c, p, links = []) {
+  const isWindowRentalProduct = p.code === 'PROD_WINDOW_RENTAL' || String(p.url || '').includes('/rental') || p.name === 'KCC 홈씨씨 창호 렌탈';
+  const isWindowRentalLead =
+    c.source === 'window_rental' ||
+    String(c.note || '').includes('[KCC 홈씨씨 창호 렌탈]') ||
+    String(c.title || '').includes('KCC 홈씨씨 창호 렌탈') ||
+    c.product === 'KCC 홈씨씨 창호 렌탈';
+  if (isWindowRentalLead) return isWindowRentalProduct;
+
   const isBbaProduct = p.code === 'PROD_GREEN_BBA' || String(p.url || '').includes('/green-bba') || p.name === '그린리모델링_bba';
   const isBbaLead =
     c.source === 'green_bba' ||
@@ -4968,7 +4977,7 @@ function doesCustomerBelongToProduct(c, p, links = []) {
   if (linkedObj && linkedObj.productId) {
     return Number(linkedObj.productId) === Number(p.id);
   }
-  if (isBbaProduct || isGreenProduct) return false;
+  if (isBbaProduct || isGreenProduct || isWindowRentalProduct) return false;
   return c.product === p.category || c.product === p.name;
 }
 
@@ -4995,7 +5004,8 @@ function doesCustomerBelongToProduct(c, p, links = []) {
           <tbody>
             ${db.products.map((p, i) => {
               const isGreen = p.code === 'PROD_GREEN' || p.code === 'PROD_GREEN_BBA' || p.category === '그린리모델링' || (p.url || '').includes('/green');
-              const isLocalLanding = p.url && (p.url.startsWith('/') || p.url.includes('/landing') || p.url.includes('/green'));
+              const isWindowRental = p.code === 'PROD_WINDOW_RENTAL' || (p.url || '').includes('/rental');
+              const isLocalLanding = p.url && (p.url.startsWith('/') || p.url.includes('/landing') || p.url.includes('/green') || p.url.includes('/rental'));
               const baseLanding = p.url ? (p.url.startsWith('/') ? window.location.origin + p.url : p.url) : (window.location.origin + '/landing/');
               const dedicatedPartnerUrl = isPartner ? (baseLanding + (baseLanding.includes('?') ? '&' : '?') + 'partner=' + encodeURIComponent(activeU.org) + '&prod=' + encodeURIComponent(p.category)) : '';
               const displayUrl = isPartner ? dedicatedPartnerUrl : (p.url ? (p.url.startsWith('/') ? window.location.origin + p.url : p.url.replace('https://', '')) : '랜딩 URL 등록 대기');
@@ -5004,7 +5014,9 @@ function doesCustomerBelongToProduct(c, p, links = []) {
               const prodContractsCnt = db.contracts.filter(k => prodCustomers.some(c => c.id === k.cid)).length;
               const typeBadge = isGreen
                 ? `<span class="badge green" style="background:#1d4b39;color:#fff">그린리모델링 · ${esc(p.url || '/green')}</span>`
-                : (p.category === '창호' ? `<span class="badge blue">창호 렌탈 · /landing</span>` : '');
+                : (isWindowRental
+                  ? `<span class="badge blue">창호 렌탈 · ${esc(p.url || '/rental')}</span>`
+                  : (p.category === '창호' ? `<span class="badge blue">창호 렌탈 · /landing</span>` : ''));
               return `<tr>
                 <td data-label="상품 · 랜딩명">
                   <div style="display:flex;align-items:center;gap:10px">

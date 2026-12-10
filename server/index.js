@@ -122,11 +122,19 @@ if (fs.existsSync(config.publicDir)) {
     return res.sendFile(path.join(config.publicDir, 'green-bba', 'index.html'));
   });
 
+  // /rental 접속 시 KCC 홈씨씨 창호 렌탈 랜딩페이지로 연결
+  app.get(['/rental', '/rental/'], (req, res) => {
+    return res.sendFile(path.join(config.publicDir, 'rental', 'index.html'));
+  });
+
   app.use(express.static(config.publicDir));
   app.use((req, res, next) => {
     if (req.method === 'GET' && !req.path.startsWith('/api') && !req.path.startsWith('/uploads')) {
       if (req.path === '/green-bba' || req.path.startsWith('/green-bba/')) {
         return res.sendFile(path.join(config.publicDir, 'green-bba', 'index.html'));
+      }
+      if (req.path === '/rental' || req.path.startsWith('/rental/')) {
+        return res.sendFile(path.join(config.publicDir, 'rental', 'index.html'));
       }
       if (req.path === '/green' || req.path.startsWith('/green/')) {
         return res.sendFile(path.join(config.publicDir, 'green', 'index.html'));
