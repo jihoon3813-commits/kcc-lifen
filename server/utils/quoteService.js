@@ -28,11 +28,18 @@ export function checkConvexPartnerAccess(partnerOrgId, user, project, organizati
 export const QUOTE_VARIANT_DEFS = {
   villaz: { key: 'villaz', label: '빌라즈 견적', subLabel: '프리미엄 창호' },
   value: { key: 'value', label: '가성비 견적', subLabel: '합리적인 창호' },
+  partial: { key: 'partial', label: '부분견적', subLabel: '부분 시공' },
 };
+
+function normalizeVariantKey(key) {
+  if (key === 'value') return 'value';
+  if (key === 'partial') return 'partial';
+  return 'villaz';
+}
 
 function normalizeSingleVariantCalc(rawVar, fallbackTitle = '') {
   if (!rawVar || typeof rawVar !== 'object') return null;
-  const vKey = rawVar.key === 'value' ? 'value' : 'villaz';
+  const vKey = normalizeVariantKey(rawVar.key);
   const def = QUOTE_VARIANT_DEFS[vKey];
   const rawItems = Array.isArray(rawVar.items) ? rawVar.items : [];
   if (!rawItems.length) return null;
@@ -112,10 +119,10 @@ export async function createQuoteInConvex(convexClient, api, { body, user, partn
     variants: incomingVariants = null,
   } = body || {};
 
-  // Build normalized variants if provided (1 or 2 tabs: villaz / value)
+  // Build normalized variants if provided (1 to 3 tabs: villaz / value / partial)
   const validVariants = [];
   if (Array.isArray(incomingVariants) && incomingVariants.length > 0) {
-    for (const vKey of ['villaz', 'value']) {
+    for (const vKey of ['villaz', 'value', 'partial']) {
       const found = incomingVariants.find((v) => v && v.key === vKey);
       const norm = normalizeSingleVariantCalc(found, title);
       if (norm) validVariants.push(norm);
@@ -124,7 +131,7 @@ export async function createQuoteInConvex(convexClient, api, { body, user, partn
 
   const hasDirectItems = Array.isArray(items) && items.length > 0;
   if (!projectId || (!hasDirectItems && validVariants.length === 0)) {
-    return { status: 400, data: { error: '공사건 ID와 최소 1개 이상의 견적(빌라즈 또는 가성비) 품목이 필요합니다.' } };
+    return { status: 400, data: { error: '공사건 ID와 최소 1개 이상의 견적(빌라즈, 가성비 또는 부분견적) 품목이 필요합니다.' } };
   }
 
   const pId = parseInt(projectId, 10);

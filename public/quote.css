@@ -1022,7 +1022,8 @@
 }
 .quote-bookmark-tabs {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
   align-items: stretch;
   gap: 0;
   width: 100%;
@@ -1092,6 +1093,11 @@
   transform: scale(1.15);
   box-shadow: 0 0 0 3px rgba(61, 119, 112, 0.16);
 }
+.quote-bookmark-tab.is-partial.is-active .quote-bookmark-dot {
+  background: #3b6fd8;
+  transform: scale(1.15);
+  box-shadow: 0 0 0 3px rgba(59, 111, 216, 0.16);
+}
 .quote-bookmark-copy {
   display: flex;
   flex-direction: column;
@@ -1118,6 +1124,22 @@
 .quote-bookmark-tab.is-value.is-active .quote-bookmark-copy small {
   color: #2f665f;
   font-weight: 650;
+}
+.quote-bookmark-tab.is-partial.is-active .quote-bookmark-copy small {
+  color: #2553b4;
+  font-weight: 650;
+}
+.quote-bookmark-tabs.has-three-tabs .quote-bookmark-tab {
+  padding: 11px 6px 10px;
+  gap: 5px;
+}
+.quote-bookmark-tabs.has-three-tabs .quote-bookmark-copy strong {
+  font-size: 12.5px;
+}
+.quote-bookmark-tabs.has-three-tabs .quote-bookmark-copy small {
+  font-size: 9.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .quote-variant-tier-pill {
   display: inline-flex;
@@ -1151,6 +1173,11 @@
   background: #e9f4f1;
   border: 1px solid #bddbd4;
   color: #2c6860;
+}
+.quote-variant-tier-pill.is-partial {
+  background: #eef4ff;
+  border: 1px solid #bfd3f8;
+  color: #2553b4;
 }
 @keyframes quoteSheetTurn {
   from {

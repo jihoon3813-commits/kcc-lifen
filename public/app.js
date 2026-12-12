@@ -1255,7 +1255,7 @@ function buildDraftMobileQuote(c, ed, totals) {
     ...(() => {
       if (!ed || !ed.variants) return {};
       stashActiveEditorVariant();
-      const draftVars = ['villaz', 'value']
+      const draftVars = ['villaz', 'value', 'partial']
         .map(k => ed.variants[k])
         .filter(v => v && Array.isArray(v.items) && v.items.length > 0)
         .map(v => buildDraftVariantSafeObj(c, v, ed.title));
@@ -8565,15 +8565,22 @@ function openQuoteCustomerPicker(presetType = '') {
 
 const QUOTE_VARIANT_META = {
   villaz: { key: 'villaz', label: '빌라즈 견적', subLabel: '프리미엄 창호' },
-  value: { key: 'value', label: '가성비 견적', subLabel: '합리적인 창호' }
+  value: { key: 'value', label: '가성비 견적', subLabel: '합리적인 창호' },
+  partial: { key: 'partial', label: '부분견적', subLabel: '부분 시공' }
 };
+
+function normalizeEditorVariantKey(vKey) {
+  if (vKey === 'value') return 'value';
+  if (vKey === 'partial') return 'partial';
+  return 'villaz';
+}
 
 function createEmptyVariantState(key = 'villaz') {
   const def = QUOTE_VARIANT_META[key] || QUOTE_VARIANT_META.villaz;
   return {
     key: def.key,
     label: def.label,
-    subLabel: def.subLabel,
+    subLabel: key === 'partial' ? '' : def.subLabel,
     margin: 100,
     marginScope: 'material',
     discount: 0,
@@ -8587,12 +8594,15 @@ function createEmptyVariantState(key = 'villaz') {
 
 function stashActiveEditorVariant() {
   if (!editor || !editor.variants) return;
-  const key = editor.activeVariant === 'value' ? 'value' : 'villaz';
+  const key = normalizeEditorVariantKey(editor.activeVariant);
   const def = QUOTE_VARIANT_META[key];
+  const resolvedSubLabel = key === 'partial'
+    ? (String(editor.partialSubLabel ?? editor.variants?.partial?.subLabel ?? '').trim() || def.subLabel)
+    : def.subLabel;
   editor.variants[key] = {
     key,
     label: def.label,
-    subLabel: def.subLabel,
+    subLabel: resolvedSubLabel,
     margin: Number(editor.margin ?? 100),
     marginScope: editor.marginScope === 'all' ? 'all' : 'material',
     discount: Number(editor.discount || 0),
@@ -8609,7 +8619,7 @@ function stashActiveEditorVariant() {
 
 function applyVariantStateToEditor(vKey = 'villaz') {
   if (!editor || !editor.variants) return;
-  const key = vKey === 'value' ? 'value' : 'villaz';
+  const key = normalizeEditorVariantKey(vKey);
   const st = editor.variants[key] || createEmptyVariantState(key);
   editor.activeVariant = key;
   editor.margin = Number(st.margin ?? 100);
@@ -8627,7 +8637,7 @@ function applyVariantStateToEditor(vKey = 'villaz') {
 
 function activateEditorVariant(vKey) {
   if (!editor) return;
-  const nextKey = vKey === 'value' ? 'value' : 'villaz';
+  const nextKey = normalizeEditorVariantKey(vKey);
   if (editor.activeVariant === nextKey) return;
   stashActiveEditorVariant();
   applyVariantStateToEditor(nextKey);
@@ -8682,11 +8692,16 @@ async function loadQuoteIntoEditor(cid, targetType = '', targetQuoteId = null) {
     if (eq && Array.isArray(eq.variants) && eq.variants.length) {
       editor.variants = {
         villaz: createEmptyVariantState('villaz'),
-        value: createEmptyVariantState('value')
+        value: createEmptyVariantState('value'),
+        partial: createEmptyVariantState('partial')
       };
+      editor.partialSubLabel = '';
       for (const sv of eq.variants) {
-        const k = sv.key === 'value' ? 'value' : 'villaz';
+        const k = normalizeEditorVariantKey(sv.key);
         const def = QUOTE_VARIANT_META[k];
+        if (k === 'partial') {
+          editor.partialSubLabel = sv.subLabel && sv.subLabel !== def.subLabel ? sv.subLabel : (sv.subLabel || '');
+        }
         editor.variants[k] = {
           key: k,
           label: sv.label || def.label,
@@ -8713,7 +8728,7 @@ async function loadQuoteIntoEditor(cid, targetType = '', targetQuoteId = null) {
       editor.type = eq.quote_type || editor.type || '가견적';
       editor.title = eq.title || editor.title;
       editor.memo = eq.memo || '';
-      const firstKey = eq.variants[0]?.key === 'value' ? 'value' : 'villaz';
+      const firstKey = normalizeEditorVariantKey(eq.variants[0]?.key);
       applyVariantStateToEditor(firstKey);
       editor.loadedFromExisting = true;
       editor.loadingExisting = false;
@@ -8809,9 +8824,11 @@ function openEditor(id, presetType = '', presetQuoteId = null) {
   editor = {
     cid: c.id,
     activeVariant: 'villaz',
+    partialSubLabel: '',
     variants: {
       villaz: createEmptyVariantState('villaz'),
-      value: createEmptyVariantState('value')
+      value: createEmptyVariantState('value'),
+      partial: createEmptyVariantState('partial')
     },
     margin: 100,
     marginScope: 'material', // 기본값: 자재만 적용 (기타견적 제외)
@@ -8883,7 +8900,7 @@ function editorSummary() {
   stashActiveEditorVariant();
   const t = editorTotal();
   if (editor?.variants) {
-    for (const k of ['villaz', 'value']) {
+    for (const k of ['villaz', 'value', 'partial']) {
       const pillEl = document.getElementById('tab-pill-' + k);
       if (pillEl) {
         const vt = calcVariantStateTotal(editor.variants[k]);
@@ -8970,8 +8987,13 @@ function renderEditor() {
   const t = editorTotal();
   const villazTot = calcVariantStateTotal(editor.variants?.villaz);
   const valueTot = calcVariantStateTotal(editor.variants?.value);
-  const activeVarKey = editor.activeVariant === 'value' ? 'value' : 'villaz';
+  const partialTot = calcVariantStateTotal(editor.variants?.partial);
+  const activeVarKey = normalizeEditorVariantKey(editor.activeVariant);
   const activeVarMeta = QUOTE_VARIANT_META[activeVarKey];
+  const activeSubLabel = activeVarKey === 'partial'
+    ? (String(editor.partialSubLabel || '').trim() || activeVarMeta.subLabel)
+    : activeVarMeta.subLabel;
+  const partialTabSub = String(editor.partialSubLabel || '').trim() || '부위 직접 입력';
   if (editor.showLivePreview) {
     const draftPayload = buildDraftMobileQuote(c, editor, t);
     sessionStorage.setItem('kcc_draft_quote_preview', JSON.stringify(draftPayload));
@@ -9066,7 +9088,7 @@ function renderEditor() {
           </div>
 
           <div class="field-grid" style="margin-top:12px">
-            ${selectField('견적 구분 (하나의 견적서에 빌라즈/가성비 탭 통합)', 'quote-type', ['가견적', '최종견적'], editor.type)}
+            ${selectField('견적 구분 (빌라즈 · 가성비 · 부분견적 탭 통합)', 'quote-type', ['가견적', '최종견적'], editor.type)}
             <div class="field">
               <label for="quote-title">견적서 공통 제목</label>
               <input class="input" id="quote-title" value="${esc(editor.title)}">
@@ -9094,9 +9116,17 @@ function renderEditor() {
               </span>
               <span class="editor-bookmark-pill" id="tab-pill-value">${valueTot.itemCount ? `${valueTot.itemCount}건 · ${won(valueTot.total)}` : '미작성'}</span>
             </button>
+            <button type="button" role="tab" aria-selected="${activeVarKey === 'partial'}" class="editor-bookmark-tab is-partial ${activeVarKey === 'partial' ? 'is-active' : ''} ${partialTot.itemCount ? 'has-items' : ''}" data-action="switch-editor-variant" data-variant="partial">
+              <span class="editor-bookmark-dot"></span>
+              <span class="editor-bookmark-titles">
+                <b>부분견적</b>
+                <small id="tab-sub-partial">${esc(partialTabSub)}</small>
+              </span>
+              <span class="editor-bookmark-pill" id="tab-pill-partial">${partialTot.itemCount ? `${partialTot.itemCount}건 · ${won(partialTot.total)}` : '미작성'}</span>
+            </button>
           </div>
           <div class="editor-bookmark-guide">
-            <span>1개만 작성 시 단일 견적 · 2개 모두 작성 시 <b>고객 화면에 책갈피 탭</b>으로 함께 발행</span>
+            <span>1개만 작성 시 단일 견적 · 2개 이상 작성 시 <b>고객 화면에 책갈피 탭</b>으로 함께 발행 (부분견적은 작성 시에만 표시)</span>
             ${editor.items.length ? `<button type="button" class="btn sm soft" data-action="clear-editor-variant" style="padding:4px 9px;font-size:11px">${icon('trash')}${esc(activeVarMeta.label)} 비우기</button>` : ''}
           </div>
         </div>
@@ -9104,10 +9134,16 @@ function renderEditor() {
         <div class="editor-bookmark-sheet">
           <div class="editor-layout ${editor.showLivePreview ? 'with-live-preview' : ''}">
             <section class="editor-main-col">
+              ${activeVarKey === 'partial' ? `
+                <div class="partial-quote-label-box">
+                  <label for="partial-quote-sublabel">어떤 부분 견적인가요? <small>(모바일 견적서 탭·상단 배지에 표시됩니다)</small></label>
+                  <input class="input" id="partial-quote-sublabel" value="${esc(editor.partialSubLabel || '')}" placeholder="예: 거실·안방 발코니, 주방창 교체, 안방 이중창 등" maxlength="40">
+                </div>
+              ` : ''}
               <div class="dropzone ${editor.source ? 'is-loaded' : ''}">
                 ${icon('upload')}
                 <div style="flex:1">
-                  <b id="upload-name">${editor.source ? esc(editor.source) : `[${activeVarMeta.label} · ${activeVarMeta.subLabel}] KCC 창호 견적서(XLSX/CSV) 선택`}</b>
+                  <b id="upload-name">${editor.source ? esc(editor.source) : `[${activeVarMeta.label} · ${activeSubLabel}] KCC 창호 견적서(XLSX/CSV) 선택`}</b>
                   <small>현재 선택된 <b>${esc(activeVarMeta.label)}</b> 탭에 원본 품목·사양이 반영됩니다.</small>
                 </div>
             <div style="display:flex;gap:6px;align-items:center">
@@ -9154,7 +9190,7 @@ function renderEditor() {
         <aside class="summary-box">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:8px">
             <h3 style="margin:0">${esc(activeVarMeta.label)} 설정</h3>
-            <span class="badge ${activeVarKey === 'villaz' ? 'orange' : 'green'}">${esc(activeVarMeta.subLabel)}</span>
+            <span class="badge ${activeVarKey === 'villaz' ? 'orange' : (activeVarKey === 'partial' ? 'blue' : 'green')}" id="summary-var-sublabel">${esc(activeSubLabel)}</span>
           </div>
           <div class="margin-scope-box" style="margin-bottom:12px;background:#f5f8fd;border:1px solid #d9e4f5;border-radius:8px;padding:9px 10px">
             <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">
@@ -11334,16 +11370,18 @@ case'save-description':{
     break;
   }
 case'switch-editor-variant':{
-    const vKey = el.dataset.variant === 'value' ? 'value' : 'villaz';
+    const vKey = normalizeEditorVariantKey(el.dataset.variant);
     activateEditorVariant(vKey);
     break;
   }
 case'clear-editor-variant':{
     if (!editor) break;
-    const vKey = editor.activeVariant === 'value' ? 'value' : 'villaz';
+    const vKey = normalizeEditorVariantKey(editor.activeVariant);
     const def = QUOTE_VARIANT_META[vKey];
-    if (!confirm(`[${def.label} (${def.subLabel})] 탭의 입력 품목을 모두 비우시겠습니까?`)) break;
+    const subTxt = vKey === 'partial' ? (String(editor.partialSubLabel || '').trim() || def.subLabel) : def.subLabel;
+    if (!confirm(`[${def.label} (${subTxt})] 탭의 입력 품목을 모두 비우시겠습니까?`)) break;
     editor.variants[vKey] = createEmptyVariantState(vKey);
+    if (vKey === 'partial') editor.partialSubLabel = '';
     applyVariantStateToEditor(vKey);
     renderEditor();
     toast(`${def.label} 탭을 비웠습니다.`);
@@ -11357,7 +11395,7 @@ case'publish-quote':{
     stashActiveEditorVariant();
 
     const populatedVariants = [];
-    for (const vKey of ['villaz', 'value']) {
+    for (const vKey of ['villaz', 'value', 'partial']) {
       const vs = editor.variants?.[vKey];
       if (!vs || !Array.isArray(vs.items) || vs.items.length === 0) continue;
       const vt = calcVariantStateTotal(vs);
@@ -11384,7 +11422,9 @@ case'publish-quote':{
       populatedVariants.push({
         key: vKey,
         label: vs.label,
-        subLabel: vs.subLabel,
+        subLabel: vKey === 'partial'
+          ? (String(editor.partialSubLabel || vs.subLabel || '').trim() || QUOTE_VARIANT_META.partial.subLabel)
+          : vs.subLabel,
         title: editor.title,
         items: vItems,
         marginRate: vs.margin ?? 100,
@@ -11399,7 +11439,7 @@ case'publish-quote':{
     }
 
     if (!populatedVariants.length) {
-      toast('빌라즈 견적 또는 가성비 견적 중 최소 1개 탭에 품목을 입력하거나 엑셀 파일을 등록해 주세요.');
+      toast('빌라즈, 가성비 또는 부분견적 중 최소 1개 탭에 품목을 입력하거나 엑셀 파일을 등록해 주세요.');
       break;
     }
 
@@ -12974,6 +13014,16 @@ document.addEventListener('input',e=>{
     syncEditorLivePreview();
   }
   if(e.target.id==='quote-title'&&editor){editor.title=e.target.value;syncEditorLivePreview();}
+  if(e.target.id==='partial-quote-sublabel'&&editor){
+    editor.partialSubLabel=e.target.value;
+    const trimmed=String(e.target.value||'').trim();
+    if(editor.variants?.partial) editor.variants.partial.subLabel=trimmed||QUOTE_VARIANT_META.partial.subLabel;
+    const tabSub=document.getElementById('tab-sub-partial');
+    if(tabSub) tabSub.textContent=trimmed||'부위 직접 입력';
+    const sumSub=document.getElementById('summary-var-sublabel');
+    if(sumSub) sumSub.textContent=trimmed||QUOTE_VARIANT_META.partial.subLabel;
+    syncEditorLivePreview();
+  }
   if(e.target.id==='discount-input'&&editor){
     editor.discount = Math.max(0, parseNum(e.target.value));
     const sumBox = $('#quote-summary');
@@ -13054,16 +13104,18 @@ if(el.dataset.select){const n=Number(el.dataset.select);el.checked?selected.add(
   if(hasTargetQuote){
     editor.loadedFromExisting=false;
     editor.loadingExisting=true;
-    editor.variants={villaz:createEmptyVariantState('villaz'),value:createEmptyVariantState('value')};
+    editor.partialSubLabel='';
+    editor.variants={villaz:createEmptyVariantState('villaz'),value:createEmptyVariantState('value'),partial:createEmptyVariantState('partial')};
     applyVariantStateToEditor('villaz');
     renderEditor();
     loadQuoteIntoEditor(editor.cid,nextType,null);
   }else{
     editor.loadedFromExisting=false;
     editor.loadingExisting=false;
+    editor.partialSubLabel='';
     editor.title=nextType==='최종견적'?`${qc?.product||'창호'} 방문실측 확정 견적서`:`${qc?.product||'창호'} 교체 견적서`;
     editor.memo='';
-    editor.variants={villaz:createEmptyVariantState('villaz'),value:createEmptyVariantState('value')};
+    editor.variants={villaz:createEmptyVariantState('villaz'),value:createEmptyVariantState('value'),partial:createEmptyVariantState('partial')};
     applyVariantStateToEditor('villaz');
     renderEditor();
     toast(`[${nextType}] 새 견적서 양식으로 전환했습니다.`);

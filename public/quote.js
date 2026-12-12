@@ -161,8 +161,8 @@ function buildVariantMergedQuote(baseQ, vKey) {
     meta: chosen.meta || baseQ.meta,
     items: Array.isArray(chosen.items) ? chosen.items : baseQ.items,
     variant_key: chosen.key,
-    variant_label: chosen.label || (chosen.key === 'value' ? '가성비 견적' : '빌라즈 견적'),
-    variant_sub_label: chosen.sub_label || (chosen.key === 'value' ? '합리적인 창호' : '프리미엄 창호')
+    variant_label: chosen.label || (chosen.key === 'value' ? '가성비 견적' : (chosen.key === 'partial' ? '부분견적' : '빌라즈 견적')),
+    variant_sub_label: chosen.sub_label || (chosen.key === 'value' ? '합리적인 창호' : (chosen.key === 'partial' ? '부분 시공' : '프리미엄 창호'))
   };
 }
 
@@ -180,12 +180,15 @@ function renderVariantBookmarkBar(baseQ, selectedKey) {
   }
 
   bar.hidden = false;
+  tabsWrap.classList.toggle('has-three-tabs', variants.length >= 3);
   tabsWrap.innerHTML = variants.map(v => {
     const isActive = v.key === selectedKey;
     const isValue = v.key === 'value';
-    const label = v.label || (isValue ? '가성비 견적' : '빌라즈 견적');
-    const subLabel = v.sub_label || (isValue ? '합리적인 창호' : '프리미엄 창호');
-    return `<button type="button" role="tab" aria-selected="${isActive}" class="quote-bookmark-tab ${isValue ? 'is-value' : 'is-villaz'} ${isActive ? 'is-active' : ''}" data-variant-key="${esc(v.key)}">
+    const isPartial = v.key === 'partial';
+    const toneClass = isValue ? 'is-value' : (isPartial ? 'is-partial' : 'is-villaz');
+    const label = v.label || (isValue ? '가성비 견적' : (isPartial ? '부분견적' : '빌라즈 견적'));
+    const subLabel = v.sub_label || (isValue ? '합리적인 창호' : (isPartial ? '부분 시공' : '프리미엄 창호'));
+    return `<button type="button" role="tab" aria-selected="${isActive}" class="quote-bookmark-tab ${toneClass} ${isActive ? 'is-active' : ''}" data-variant-key="${esc(v.key)}">
       <span class="quote-bookmark-dot" aria-hidden="true"></span>
       <span class="quote-bookmark-copy">
         <strong>${esc(label)}</strong>
@@ -241,9 +244,9 @@ function renderQuote(q, opts = {}) {
           plans: only.plans || q.plans,
           meta: only.meta || q.meta,
           items: Array.isArray(only.items) ? only.items : q.items,
-          variant_key: '',
-          variant_label: '',
-          variant_sub_label: ''
+          variant_key: only.key === 'partial' ? 'partial' : '',
+          variant_label: only.key === 'partial' ? (only.label || '부분견적') : '',
+          variant_sub_label: only.key === 'partial' ? (only.sub_label || '') : ''
         };
       }
     }
@@ -287,8 +290,9 @@ function renderQuote(q, opts = {}) {
   if (q.variant_label) {
     const pill = document.createElement('span');
     pill.id = 'hero-tier-pill';
-    pill.className = `quote-variant-tier-pill ${q.variant_key === 'value' ? 'is-value' : 'is-villaz'}`;
-    pill.textContent = `${q.variant_label} · ${q.variant_sub_label || ''}`;
+    const pillTone = q.variant_key === 'value' ? 'is-value' : (q.variant_key === 'partial' ? 'is-partial' : 'is-villaz');
+    pill.className = `quote-variant-tier-pill ${pillTone}`;
+    pill.textContent = q.variant_sub_label ? `${q.variant_label} · ${q.variant_sub_label}` : q.variant_label;
     heroBadge.insertAdjacentElement('afterend', pill);
   }
   document.getElementById('hero-greeting').textContent = q.variant_label

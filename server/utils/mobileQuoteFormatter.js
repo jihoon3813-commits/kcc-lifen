@@ -366,12 +366,12 @@ export function formatCustomerSafeQuote(quote, rawItems = []) {
   const rawVariants = parseRawQuoteVariants(quote.meta_json || quote.meta);
 
   const safeVariants = rawVariants.map(v => {
-    const vKey = v.key === 'value' ? 'value' : 'villaz';
+    const vKey = v.key === 'value' ? 'value' : (v.key === 'partial' ? 'partial' : 'villaz');
     const vCalc = buildSafeItemsAndTotals(v, v.items || []);
     return {
       key: vKey,
-      label: v.label || (vKey === 'value' ? '가성비 견적' : '빌라즈 견적'),
-      sub_label: v.subLabel || v.sub_label || (vKey === 'value' ? '합리적인 창호' : '프리미엄 창호'),
+      label: v.label || (vKey === 'value' ? '가성비 견적' : (vKey === 'partial' ? '부분견적' : '빌라즈 견적')),
+      sub_label: v.subLabel || v.sub_label || (vKey === 'value' ? '합리적인 창호' : (vKey === 'partial' ? '부분 시공' : '프리미엄 창호')),
       title: v.title || quote.title || '맞춤 창호 견적서',
       material_subtotal: vCalc.materialSubtotal,
       extra_subtotal: vCalc.extraSubtotal,
