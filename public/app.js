@@ -7841,6 +7841,12 @@ function openDialog(title,body,footer='',cls='',subtitle='',dark=false){
   setTimeout(() => $('.dialog .close')?.focus(), 20);
 }
 function closeDialog(){ 
+  if (activeDraftPreview && editor && $('.dialog.preview-drawer')) {
+    activeDraftPreview = null;
+    renderEditor();
+    return;
+  }
+  activeDraftPreview = null;
   if (detailId && detailTab) {
     markCustomerTabSeen(detailId, detailTab);
   }
@@ -11184,7 +11190,7 @@ case'open-customer-window':{
     }
     break;
   }
-  case'back-editor':renderEditor();break;
+  case'back-editor':activeDraftPreview = null;renderEditor();break;
   case'add-item':{
     if (!editor) break;
     const isExt = el.dataset.cat === 'extra';
