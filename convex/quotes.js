@@ -83,10 +83,18 @@ async function buildPublicQuoteBundle(ctx, quote, project) {
       .collect();
     for (const pq of pQuotes) {
       if (pq.status !== "published" || !pq.accessToken) continue;
+      let pqProgramType = "standard";
+      if (pq.metaJson) {
+        try {
+          const pm = JSON.parse(pq.metaJson);
+          if (pm?.program_type === "greenhome") pqProgramType = "greenhome";
+        } catch {}
+      }
       availableQuotes.push({
         access_token: pq.accessToken,
         title: pq.title,
         quote_type: pq.quoteType || "가견적",
+        program_type: pqProgramType,
         product: cp.product || "창호",
         total_price: pq.totalPrice,
         published_at: pq.publishedAt || pq.createdAt || "",

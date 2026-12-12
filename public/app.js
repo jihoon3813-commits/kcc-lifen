@@ -57,11 +57,12 @@ const BADGE_COLOR_OPTIONS = [
   ['dark', '진회색', '#1e293b']
 ];
 
-const ALL_MENU_KEYS = ['customers', 'inquiries', 'quotes', 'contracts', 'econtracts', 'products', 'partners', 'stats', 'settings'];
+const ALL_MENU_KEYS = ['customers', 'inquiries', 'quotes', 'greenQuotes', 'contracts', 'econtracts', 'products', 'partners', 'stats', 'settings'];
 const MENU_META = {
   customers: { label: '고객관리', icon: 'users', desc: '고객 상담·진행구분·일정 통합 관리' },
   inquiries: { label: '문의관리', icon: 'message', desc: '010-2666-0883 문자 문의 수신·답장 및 고객 대화 관리' },
   quotes: { label: '견적관리', icon: 'file', desc: '원본 견적 분석 및 모바일 견적 발행' },
+  greenQuotes: { label: '견적관리(그린홈)', icon: 'file', desc: '그린홈 60 프로그램 전용 견적 및 모바일 견적서 발행' },
   contracts: { label: '계약관리', icon: 'contract', desc: '현금·카드·렌탈 계약 및 수납 상태 관리' },
   econtracts: { label: '전자계약 관리', icon: 'edit', desc: '시공 전자계약서 양식 관리 및 서명 내역 확인' },
   payments: { label: '카드결제', icon: 'credit', desc: '카드 결제링크 발송·자동 수납확인·취소 관리' },
@@ -94,7 +95,7 @@ function getDefaultMenusByRole(roleInput) {
   if (r === 'hq_admin') return [...ALL_MENU_KEYS];
   if (r === 'accountant') return ['customers', 'contracts', 'econtracts', 'stats'];
   if (r === 'partner') return ['customers', 'products', 'stats'];
-  return ['customers', 'quotes', 'contracts', 'econtracts', 'products'];
+  return ['customers', 'quotes', 'greenQuotes', 'contracts', 'econtracts', 'products'];
 }
 
 function normalizeUserRecord(raw, idx = 0) {
@@ -109,6 +110,11 @@ function normalizeUserRecord(raw, idx = 0) {
   let validMenus = Array.isArray(menusArr) ? menusArr.filter(k => ALL_MENU_KEYS.includes(k)) : [];
   if (!validMenus.length) {
     validMenus = getDefaultMenusByRole(roleCode);
+  }
+  if ((validMenus.includes('quotes') || roleCode === 'hq_admin' || username === 'admin') && !validMenus.includes('greenQuotes')) {
+    const qIdx = validMenus.indexOf('quotes');
+    if (qIdx >= 0) validMenus.splice(qIdx + 1, 0, 'greenQuotes');
+    else validMenus.push('greenQuotes');
   }
 
   const orgId = raw.org_id || raw.orgId;
@@ -530,7 +536,8 @@ function isHqAdminUser(u = getActiveUser()) {
 
 function canManageQuotes(u = getActiveUser()) {
   if (isPartnerUser(u)) return false;
-  return getUserAllowedMenuKeys(u).includes('quotes');
+  const allowed = getUserAllowedMenuKeys(u);
+  return allowed.includes('quotes') || allowed.includes('greenQuotes');
 }
 
 function setMobileNav(open) {
@@ -1035,13 +1042,66 @@ function sanitizeDraftMeta(meta) {
   return Object.values(safe).some(v => String(v || '').trim() !== '') ? safe : null;
 }
 
-function buildDraftVariantSafeObj(c, vState, fallbackTitle) {
+function buildGreenHomePlansClient(vCash, vDisc, vOrig, vUpfrontDisc = 0) {
+  const vDep = Math.round(vCash / 2);
+  const vBal = vCash - vDep;
+  const ufDisc = Math.max(0, Math.round(Number(vUpfrontDisc) || 0));
+  const mkGreen = (key, baseMonthly, discountedMonthly, threshold, heading) => {
+    const originalUpfront = Math.max(0, vOrig - threshold);
+    const finalUpfront = Math.max(0, originalUpfront - ufDisc);
+    const appliedUfDisc = Math.max(0, originalUpfront - finalUpfront);
+    return {
+      key,
+      programType: 'greenhome',
+      tag: '월 ' + num(discountedMonthly) + '원',
+      heading,
+      mainLabel: '월 납부금 (10% 지원)',
+      baseMonthly,
+      mainAmount: discountedMonthly,
+      cardMaxDiscount: 25000,
+      cardEffectiveMonthly: Math.max(0, discountedMonthly - 25000),
+      originalUpfront,
+      upfrontDiscount: appliedUfDisc,
+      upfront: finalUpfront,
+      months: 60,
+      total: finalUpfront + discountedMonthly * 60,
+      name: '그린홈 60 · 월 ' + num(discountedMonthly) + '원 플랜',
+      detail: '선납금 ' + num(finalUpfront) + '원 + 월 ' + num(discountedMonthly) + '원 (60개월 분납)',
+      button: '그린홈 60 (월 ' + num(discountedMonthly) + '원) 상담하기'
+    };
+  };
+  const g111 = mkGreen('plan111', 122000, 111000, 5000000, '월 부담을 최소화하고 싶다면');
+  const g222 = mkGreen('plan222', 244000, 222000, 10000000, '초기비용과 월납부의 균형을 원한다면');
+  const g333 = mkGreen('plan333', 366000, 333000, 15000000, '처음 내는 목돈을 최소화하고 싶다면');
+  return {
+    cash: {
+      key: 'cash',
+      mainLabel: vDisc > 0 ? '일시불 할인 적용 금액' : '일시불 예상 금액',
+      mainAmount: vCash,
+      deposit: vDep,
+      balance: vBal,
+      total: vCash,
+      name: vDisc > 0 ? '일시불 특별 할인 결제' : '일시불 결제',
+      detail: (vDisc > 0 ? ('일시불 ' + num(vDisc) + '원 할인 적용 · ') : '') + '총 ' + num(vCash) + '원 (선금 50% / 잔금 50%)',
+      button: '일시불 결제 상담하기'
+    },
+    plan111: g111,
+    plan222: g222,
+    plan333: g333,
+    lowmonthly: { ...g111, key: 'lowmonthly' },
+    lowupfront: { ...g222, key: 'lowupfront' }
+  };
+}
+
+function buildDraftVariantSafeObj(c, vState, fallbackTitle, programType = 'standard') {
   const vTotals = calcVariantStateTotal(vState);
   const vCash = Number(vTotals.total) || 0;
   const vDisc = Math.max(0, parseNum(vState.discount || 0));
   const vOrig = Number(vTotals.originalPrice) > 0 ? Number(vTotals.originalPrice) : (vCash + vDisc);
+  const vUpfrontDisc = Math.max(0, parseNum(vState.upfrontDiscount || 0));
   const vDep = Math.round(vCash / 2);
   const vBal = vCash - vDep;
+  const isGreen = programType === 'greenhome';
   const up111 = Math.max(0, vCash - 5000000);
   const up222 = Math.max(0, vCash - 10000000);
   const up333 = Math.max(0, vCash - 15000000);
@@ -1079,6 +1139,8 @@ function buildDraftVariantSafeObj(c, vState, fallbackTitle) {
     label: vState.label,
     sub_label: vState.subLabel,
     title: fallbackTitle || `${vState.label} (${vState.subLabel})`,
+    program_type: isGreen ? 'greenhome' : 'standard',
+    upfront_discount: vUpfrontDisc,
     material_subtotal: Number(vTotals.materialSubtotal) || 0,
     extra_subtotal: Number(vTotals.extraSubtotal) || 0,
     sale_price: Number(vTotals.sale) || 0,
@@ -1088,30 +1150,34 @@ function buildDraftVariantSafeObj(c, vState, fallbackTitle) {
     total_price: vCash,
     split_deposit: vDep,
     split_balance: vBal,
-    plans: {
-      cash: {
-        key: 'cash',
-        mainLabel: vDisc > 0 ? '일시불 할인 적용 금액' : '일시불 예상 금액',
-        mainAmount: vCash,
-        deposit: vDep,
-        balance: vBal,
-        total: vCash,
-        name: vDisc > 0 ? '일시불 특별 할인 결제' : '일시불 결제',
-        detail: (vDisc > 0 ? ('일시불 ' + num(vDisc) + '원 할인 적용 · ') : '') + '총 ' + num(vCash) + '원 (선금 50% / 잔금 50%)',
-        button: '일시불 결제 상담하기'
-      },
-      plan111: p111,
-      plan222: p222,
-      plan333: p333,
-      lowmonthly: { ...p111, key: 'lowmonthly' },
-      lowupfront: { ...p222, key: 'lowupfront' }
-    },
+    plans: isGreen
+      ? buildGreenHomePlansClient(vCash, vDisc, vOrig, vUpfrontDisc)
+      : {
+          cash: {
+            key: 'cash',
+            mainLabel: vDisc > 0 ? '일시불 할인 적용 금액' : '일시불 예상 금액',
+            mainAmount: vCash,
+            deposit: vDep,
+            balance: vBal,
+            total: vCash,
+            name: vDisc > 0 ? '일시불 특별 할인 결제' : '일시불 결제',
+            detail: (vDisc > 0 ? ('일시불 ' + num(vDisc) + '원 할인 적용 · ') : '') + '총 ' + num(vCash) + '원 (선금 50% / 잔금 50%)',
+            button: '일시불 결제 상담하기'
+          },
+          plan111: p111,
+          plan222: p222,
+          plan333: p333,
+          lowmonthly: { ...p111, key: 'lowmonthly' },
+          lowupfront: { ...p222, key: 'lowupfront' }
+        },
     meta: sanitizeDraftMeta(vState.meta),
     items: vItems
   };
 }
 
 function buildDraftMobileQuote(c, ed, totals) {
+  const programType = ed.programType === 'greenhome' ? 'greenhome' : 'standard';
+  const upfrontDiscount = Math.max(0, parseNum(ed.upfrontDiscount || 0));
   const cashPrice = Number(totals.total) || 0;
   const discountAmount = Math.max(0, parseNum(ed.discount || 0));
   const originalPrice = Number(totals.originalPrice) > 0 ? Number(totals.originalPrice) : (cashPrice + discountAmount);
@@ -1215,6 +1281,8 @@ function buildDraftMobileQuote(c, ed, totals) {
     version: 1,
     title: ed.title || ((c.product || '창호') + ' 교체 견적서'),
     quote_type: ed.type || '가견적',
+    program_type: programType,
+    upfront_discount: upfrontDiscount,
     customer_name: c.name || '고객',
     customer_phone: rawPhone,
     customer_address: c.address || '',
@@ -1229,24 +1297,26 @@ function buildDraftMobileQuote(c, ed, totals) {
     meta: safeMeta,
     split_deposit: splitDeposit,
     split_balance: splitBalance,
-    plans: {
-      cash: {
-        key: 'cash',
-        mainLabel: discountAmount > 0 ? '일시불 할인 적용 금액' : '일시불 예상 금액',
-        mainAmount: cashPrice,
-        deposit: splitDeposit,
-        balance: splitBalance,
-        total: cashPrice,
-        name: discountAmount > 0 ? '일시불 특별 할인 결제' : '일시불 결제',
-        detail: (discountAmount > 0 ? ('일시불 ' + num(discountAmount) + '원 할인 적용 · ') : '') + '총 ' + num(cashPrice) + '원 (선금 50% / 잔금 50%)',
-        button: '일시불 결제 상담하기'
-      },
-      plan111: plan111Obj,
-      plan222: plan222Obj,
-      plan333: plan333Obj,
-      lowmonthly: { ...plan111Obj, key: 'lowmonthly' },
-      lowupfront: { ...plan222Obj, key: 'lowupfront' }
-    },
+    plans: programType === 'greenhome'
+      ? buildGreenHomePlansClient(cashPrice, discountAmount, originalPrice, upfrontDiscount)
+      : {
+          cash: {
+            key: 'cash',
+            mainLabel: discountAmount > 0 ? '일시불 할인 적용 금액' : '일시불 예상 금액',
+            mainAmount: cashPrice,
+            deposit: splitDeposit,
+            balance: splitBalance,
+            total: cashPrice,
+            name: discountAmount > 0 ? '일시불 특별 할인 결제' : '일시불 결제',
+            detail: (discountAmount > 0 ? ('일시불 ' + num(discountAmount) + '원 할인 적용 · ') : '') + '총 ' + num(cashPrice) + '원 (선금 50% / 잔금 50%)',
+            button: '일시불 결제 상담하기'
+          },
+          plan111: plan111Obj,
+          plan222: plan222Obj,
+          plan333: plan333Obj,
+          lowmonthly: { ...plan111Obj, key: 'lowmonthly' },
+          lowupfront: { ...plan222Obj, key: 'lowupfront' }
+        },
     manager_name: quoteConsultManagerName || safeMeta?.supplier_manager || (c.owner && c.owner !== '미배정' ? c.owner : '전담 상담사'),
     manager_phone: quoteConsultPhone || safeMeta?.supplier_phone || '1588-0000',
     partner_name: safeMeta?.supplier_name || (c.partner === '직영' ? '(주)라이프앤조이' : c.partner),
@@ -1258,7 +1328,7 @@ function buildDraftMobileQuote(c, ed, totals) {
       const draftVars = ['villaz', 'value', 'partial']
         .map(k => ed.variants[k])
         .filter(v => v && Array.isArray(v.items) && v.items.length > 0)
-        .map(v => buildDraftVariantSafeObj(c, v, ed.title));
+        .map(v => buildDraftVariantSafeObj(c, v, ed.title, programType));
       if (!draftVars.length) return {};
       return {
         variants: draftVars,
@@ -1484,10 +1554,10 @@ function renderSendRightPreview() {
   }
 }
 
-async function openSendQuote(id, preferredType = '', quoteId = null) {
+async function openSendQuote(id, preferredType = '', quoteId = null, programType = '') {
   const c = accessibleC(id);
   if (!c) return;
-  if (!c.quote) {
+  if (!c.quote && !(Array.isArray(c.publishedQuotes) && c.publishedQuotes.length > 0)) {
     toast('발행된 견적이 없습니다. 먼저 견적서를 작성·발행해 주세요.');
     return;
   }
@@ -1525,7 +1595,8 @@ async function openSendQuote(id, preferredType = '', quoteId = null) {
   else chosenMeta = finalQuote || roughQuote;
 
   const qType = chosenMeta?.quote_type || previewData?.quote?.quote_type || c.quoteType || '가견적';
-  const quoteUrl = location.origin + '/quote.html';
+  const resolvedProg = programType || exactById?.program_type || exactById?.programType || previewData?.quote?.program_type || 'standard';
+  const quoteUrl = location.origin + (resolvedProg === 'greenhome' ? '/quote-green.html' : '/quote.html');
   const totalPrice = chosenMeta?.total_price || previewData?.quote?.total_price || c.quote;
   const rawPhone = previewData?.customer_phone_raw || c.phone || '';
   const dispatches = previewData?.dispatches || [];
@@ -1927,10 +1998,10 @@ async function openMessagingIntegrationDialog() {
   syncMessagingProviderFields();
 }
 
-let page='customers', navSyncing=false, navSyncSeq=0, customerTab='all', quoteTab='all', contractTab='all', paymentTab='all', paymentQuery='', settingsTab='labels', role='본사 관리자', query='', stageFilter='', productFilter='', partnerFilter='', sourceFilter='', linkFilter='', periodFilter='all', sortOrder='new', productLinkCatFilter='all', productLinkQuery='', selected=new Set(), selectedQuotes=new Set(), expandedQuoteInquiries=new Set(), detailId=null, detailTab='notes', editor=null, statsPeriod='30', restoreFocus=null, quotePreviewId=null;
+let page='customers', navSyncing=false, navSyncSeq=0, customerTab='all', quoteTab='all', greenQuoteTab='all', contractTab='all', paymentTab='all', paymentQuery='', settingsTab='labels', role='본사 관리자', query='', stageFilter='', productFilter='', partnerFilter='', sourceFilter='', linkFilter='', periodFilter='all', sortOrder='new', productLinkCatFilter='all', productLinkQuery='', selected=new Set(), selectedQuotes=new Set(), selectedGreenQuotes=new Set(), expandedQuoteInquiries=new Set(), detailId=null, detailTab='notes', editor=null, statsPeriod='30', restoreFocus=null, quotePreviewId=null;
 let quoteConsultPhone = (()=>{try{return localStorage.getItem('kcc_quote_consult_phone')||'';}catch{return '';}})();
 let quoteConsultManagerName = (()=>{try{return localStorage.getItem('kcc_quote_consult_manager')||'';}catch{return '';}})();
-const menus=[['customers','고객관리','users'],['inquiries','문의관리','message'],['quotes','견적관리','file'],['contracts','계약관리','contract'],['econtracts','전자계약 관리','edit'],['products','상품관리','box'],['partners','파트너관리','building'],['stats','통계관리','chart'],['settings','설정','settings']];
+const menus=[['customers','고객관리','users'],['inquiries','문의관리','message'],['quotes','견적관리','file'],['greenQuotes','견적관리(그린홈)','file'],['contracts','계약관리','contract'],['econtracts','전자계약 관리','edit'],['products','상품관리','box'],['partners','파트너관리','building'],['stats','통계관리','chart'],['settings','설정','settings']];
 let econtractTab = 'list';
 let econtractFilter = 'all';
 let econtractList = [];
@@ -2187,7 +2258,7 @@ function render(){
     const pendingPayCount=(db.paymentOrders||[]).filter(o=>o.status==='pending').length;
     const isHqAdmin=activeU.role==='hq_admin';
     const rosterList=(userRoster.length?userRoster:(db.users||[]).map((u,i)=>normalizeUserRecord(u,i))).filter(u=>u.active!==false);
-    $('#app').innerHTML=`<div class="app"><div class="sidebar-backdrop ${mobileNavOpen?'open':''}" data-action="close-nav" aria-hidden="true"></div><aside class="sidebar ${mobileNavOpen?'open':''}" id="app-sidebar" aria-label="전체 좌측 메뉴"><div class="brand"><div class="brand-top"><div class="brand-logo-card" style="background:#ffffff;padding:5px 9px;border-radius:6px;display:inline-flex;align-items:center;box-shadow:0 1px 4px rgba(0,0,0,0.18)"><img src="${ADMIN_LOGO_URL}" alt="KCC 홈씨씨" style="height:22px;width:auto;display:block;object-fit:contain"></div><button type="button" class="sidebar-close-btn" data-action="close-nav" aria-label="메뉴 닫기">${icon('close')}</button></div><small style="margin-left:0;margin-top:7px;display:block">CRM WORKSPACE</small></div><div class="workspace"><span>운영 파트너</span><strong>${esc(activeU.org==='라이프앤조이'?'(주)라이프앤조이':activeU.org)}</strong></div><div class="nav-label">WORKSPACE</div><nav>${allowedMenus.map(m=>`<button class="nav-btn ${page===m[0]?'active':''}" data-action="nav" data-page="${m[0]}" title="${m[1]}" aria-label="${m[1]}" ${page===m[0]?'aria-current="page"':''}>${icon(m[2])}<span>${m[1]}</span>${m[0]==='customers'?`<em>${visibleCustomers().length}</em>`:''}${m[0]==='inquiries'&&inquiryTotalUnread>0?`<em class="nav-red-count" title="미확인 문자 문의 ${inquiryTotalUnread}건">${inquiryTotalUnread}</em>`:''}${m[0]==='contracts'&&newSummary.totalNew>0?`<em class="nav-red-count" title="24시간 이내 신규신청 ${newSummary.totalNew}건">${newSummary.totalNew}</em>`:''}${m[0]==='payments'&&pendingPayCount>0?`<em title="결제대기 ${pendingPayCount}건">${pendingPayCount}</em>`:''}</button>`).join('')}</nav><div class="sidebar-bottom"><a class="nav-btn sidebar-home-link" href="/" target="_blank" rel="noopener noreferrer" title="메인페이지 바로가기 (새 창)" aria-label="메인페이지 바로가기">${icon('home')}<span>메인페이지 바로가기</span><em class="sidebar-ext-tag" aria-hidden="true">↗</em></a><div class="sidebar-mobile-user" data-action="my-profile" style="cursor:pointer" title="내 정보 / 비밀번호 수정"><div class="avatar">${esc((activeU.name||'관리').slice(-2))}</div><div><strong>${esc(activeU.name)}</strong><small>${esc(activeU.role_label)} · ${esc(activeU.org)}</small></div></div><div class="sidebar-note"><b><span class="dot"></span>운영 시스템</b>실시간 DB 및 권한 연동 중</div><div class="version"><span>KCC HOMECC</span><span>Ver. 3.0</span></div></div></aside><div class="shell"><header class="topbar"><div class="topbar-left"><button type="button" class="mobile-more-btn ${mobileNavOpen?'active-open':''}" data-action="toggle-nav" aria-controls="app-sidebar" aria-expanded="${mobileNavOpen}" aria-label="좌측 메뉴 더보기">${icon('menu')}<span>더보기</span></button><div class="breadcrumb"><span>${esc(activeU.org)}</span>${icon('chevron')}<b>${current[1]}</b></div>${navSyncing?`<span class="nav-refresh-pill" aria-live="polite">${icon('refresh','sm')}<span>새로고침 중...</span></span>`:''}</div><div class="top-actions">${isHqAdmin?`<select class="role-select" id="role-switch" aria-label="사용자 화면 전환">${rosterList.map(u=>`<option value="${esc(u.username)}" ${u.username===activeU.username?'selected':''}>${esc(u.name)} (${esc(u.role_label)})</option>`).join('')}</select>`:`<div class="header-partner-pill" title="현재 소속 파트너 계정">${icon('building','sm')}<strong>${esc(activeU.org)}</strong><small>(${esc(activeU.role_label)})</small></div>`}<button class="bell" data-action="notifications" aria-label="업무 알림">${icon('bell')}</button><a class="btn sm soft topbar-home-link" href="/" target="_blank" rel="noopener noreferrer" title="메인페이지 새 창에서 열기" style="padding:6px 10px;font-size:12px;gap:4px">${icon('home','sm')}<span>메인페이지</span></a><button type="button" class="btn sm soft ${navSyncing?'is-refreshing':''}" data-action="refresh-data" title="최신 데이터 새로고침" style="padding:6px 10px;font-size:12px;gap:4px">${icon('refresh','sm')}<span>${navSyncing?'새로고침 중':'새로고침'}</span></button><button type="button" class="btn sm soft" data-action="my-profile" title="내 정보 / 비밀번호 수정" style="padding:6px 10px;font-size:12px;gap:4px">${icon('edit','sm')}<span>내 정보</span></button><div class="user" data-action="my-profile" style="cursor:pointer" title="클릭하여 내 정보/비밀번호 수정"><div class="avatar">${esc((activeU.name||'관리').slice(-2))}</div><div><strong>${esc(activeU.name)}</strong><small>${esc(activeU.role_label)}</small></div></div><button type="button" class="btn sm" data-action="logout" title="로그아웃" style="padding:6px 10px;font-size:12px">로그아웃</button></div>${navSyncing?'<div class="nav-refresh-bar" aria-hidden="true"></div>':''}</header><main id="main">${({customers:customersPage,inquiries:inquiriesPage,quotes:quotesPage,contracts:contractsPage,econtracts:econtractsPage,payments:paymentsPage,products:productsPage,partners:partnersPage,stats:statsPage,settings:settingsPage}[page])()}<div class="page-footer"><span>© LIFE & JOY · KCC HOMECC CRM 3.0</span><span>실운영 데이터 연동 시스템</span></div></main><nav class="mobile-bottom-nav" aria-label="모바일 빠른 메뉴" style="grid-template-columns:repeat(${quickTabs.length+1},1fr)">${quickTabs.map(t=>`<button type="button" class="m-tab ${!mobileNavOpen&&page===t[0]?'active':''}" data-action="nav" data-page="${t[0]}" ${page===t[0]?'aria-current="page"':''}>${icon(t[2])}<span>${t[1]}</span>${t[0]==='inquiries'&&inquiryTotalUnread>0?`<span class="m-red-count">${inquiryTotalUnread}</span>`:''}${t[0]==='contracts'&&newSummary.totalNew>0?`<span class="m-red-count">${newSummary.totalNew}</span>`:''}</button>`).join('')}<button type="button" class="m-tab more-trigger ${mobileNavOpen||isSecondaryPage?'active':''} ${mobileNavOpen?'active-open':''}" data-action="toggle-nav" aria-controls="app-sidebar" aria-expanded="${mobileNavOpen}">${icon('grid')}<span>더보기</span></button></nav></div></div>`}
+    $('#app').innerHTML=`<div class="app"><div class="sidebar-backdrop ${mobileNavOpen?'open':''}" data-action="close-nav" aria-hidden="true"></div><aside class="sidebar ${mobileNavOpen?'open':''}" id="app-sidebar" aria-label="전체 좌측 메뉴"><div class="brand"><div class="brand-top"><div class="brand-logo-card" style="background:#ffffff;padding:5px 9px;border-radius:6px;display:inline-flex;align-items:center;box-shadow:0 1px 4px rgba(0,0,0,0.18)"><img src="${ADMIN_LOGO_URL}" alt="KCC 홈씨씨" style="height:22px;width:auto;display:block;object-fit:contain"></div><button type="button" class="sidebar-close-btn" data-action="close-nav" aria-label="메뉴 닫기">${icon('close')}</button></div><small style="margin-left:0;margin-top:7px;display:block">CRM WORKSPACE</small></div><div class="workspace"><span>운영 파트너</span><strong>${esc(activeU.org==='라이프앤조이'?'(주)라이프앤조이':activeU.org)}</strong></div><div class="nav-label">WORKSPACE</div><nav>${allowedMenus.map(m=>`<button class="nav-btn ${page===m[0]?'active':''}" data-action="nav" data-page="${m[0]}" title="${m[1]}" aria-label="${m[1]}" ${page===m[0]?'aria-current="page"':''}>${icon(m[2])}<span>${m[1]}</span>${m[0]==='customers'?`<em>${visibleCustomers().length}</em>`:''}${m[0]==='inquiries'&&inquiryTotalUnread>0?`<em class="nav-red-count" title="미확인 문자 문의 ${inquiryTotalUnread}건">${inquiryTotalUnread}</em>`:''}${m[0]==='contracts'&&newSummary.totalNew>0?`<em class="nav-red-count" title="24시간 이내 신규신청 ${newSummary.totalNew}건">${newSummary.totalNew}</em>`:''}${m[0]==='payments'&&pendingPayCount>0?`<em title="결제대기 ${pendingPayCount}건">${pendingPayCount}</em>`:''}</button>`).join('')}</nav><div class="sidebar-bottom"><a class="nav-btn sidebar-home-link" href="/" target="_blank" rel="noopener noreferrer" title="메인페이지 바로가기 (새 창)" aria-label="메인페이지 바로가기">${icon('home')}<span>메인페이지 바로가기</span><em class="sidebar-ext-tag" aria-hidden="true">↗</em></a><div class="sidebar-mobile-user" data-action="my-profile" style="cursor:pointer" title="내 정보 / 비밀번호 수정"><div class="avatar">${esc((activeU.name||'관리').slice(-2))}</div><div><strong>${esc(activeU.name)}</strong><small>${esc(activeU.role_label)} · ${esc(activeU.org)}</small></div></div><div class="sidebar-note"><b><span class="dot"></span>운영 시스템</b>실시간 DB 및 권한 연동 중</div><div class="version"><span>KCC HOMECC</span><span>Ver. 3.0</span></div></div></aside><div class="shell"><header class="topbar"><div class="topbar-left"><button type="button" class="mobile-more-btn ${mobileNavOpen?'active-open':''}" data-action="toggle-nav" aria-controls="app-sidebar" aria-expanded="${mobileNavOpen}" aria-label="좌측 메뉴 더보기">${icon('menu')}<span>더보기</span></button><div class="breadcrumb"><span>${esc(activeU.org)}</span>${icon('chevron')}<b>${current[1]}</b></div>${navSyncing?`<span class="nav-refresh-pill" aria-live="polite">${icon('refresh','sm')}<span>새로고침 중...</span></span>`:''}</div><div class="top-actions">${isHqAdmin?`<select class="role-select" id="role-switch" aria-label="사용자 화면 전환">${rosterList.map(u=>`<option value="${esc(u.username)}" ${u.username===activeU.username?'selected':''}>${esc(u.name)} (${esc(u.role_label)})</option>`).join('')}</select>`:`<div class="header-partner-pill" title="현재 소속 파트너 계정">${icon('building','sm')}<strong>${esc(activeU.org)}</strong><small>(${esc(activeU.role_label)})</small></div>`}<button class="bell" data-action="notifications" aria-label="업무 알림">${icon('bell')}</button><a class="btn sm soft topbar-home-link" href="/" target="_blank" rel="noopener noreferrer" title="메인페이지 새 창에서 열기" style="padding:6px 10px;font-size:12px;gap:4px">${icon('home','sm')}<span>메인페이지</span></a><button type="button" class="btn sm soft ${navSyncing?'is-refreshing':''}" data-action="refresh-data" title="최신 데이터 새로고침" style="padding:6px 10px;font-size:12px;gap:4px">${icon('refresh','sm')}<span>${navSyncing?'새로고침 중':'새로고침'}</span></button><button type="button" class="btn sm soft" data-action="my-profile" title="내 정보 / 비밀번호 수정" style="padding:6px 10px;font-size:12px;gap:4px">${icon('edit','sm')}<span>내 정보</span></button><div class="user" data-action="my-profile" style="cursor:pointer" title="클릭하여 내 정보/비밀번호 수정"><div class="avatar">${esc((activeU.name||'관리').slice(-2))}</div><div><strong>${esc(activeU.name)}</strong><small>${esc(activeU.role_label)}</small></div></div><button type="button" class="btn sm" data-action="logout" title="로그아웃" style="padding:6px 10px;font-size:12px">로그아웃</button></div>${navSyncing?'<div class="nav-refresh-bar" aria-hidden="true"></div>':''}</header><main id="main">${({customers:customersPage,inquiries:inquiriesPage,quotes:quotesPage,greenQuotes:greenQuotesPage,contracts:contractsPage,econtracts:econtractsPage,payments:paymentsPage,products:productsPage,partners:partnersPage,stats:statsPage,settings:settingsPage}[page])()}<div class="page-footer"><span>© LIFE & JOY · KCC HOMECC CRM 3.0</span><span>실운영 데이터 연동 시스템</span></div></main><nav class="mobile-bottom-nav" aria-label="모바일 빠른 메뉴" style="grid-template-columns:repeat(${quickTabs.length+1},1fr)">${quickTabs.map(t=>`<button type="button" class="m-tab ${!mobileNavOpen&&page===t[0]?'active':''}" data-action="nav" data-page="${t[0]}" ${page===t[0]?'aria-current="page"':''}>${icon(t[2])}<span>${t[1]}</span>${t[0]==='inquiries'&&inquiryTotalUnread>0?`<span class="m-red-count">${inquiryTotalUnread}</span>`:''}${t[0]==='contracts'&&newSummary.totalNew>0?`<span class="m-red-count">${newSummary.totalNew}</span>`:''}</button>`).join('')}<button type="button" class="m-tab more-trigger ${mobileNavOpen||isSecondaryPage?'active':''} ${mobileNavOpen?'active-open':''}" data-action="toggle-nav" aria-controls="app-sidebar" aria-expanded="${mobileNavOpen}">${icon('grid')}<span>더보기</span></button></nav></div></div>`}
 function pageHead(title,sub,actions='',eyebrow='WORKSPACE'){const todayLabel=new Date().toLocaleDateString('ko-KR',{year:'numeric',month:'2-digit',day:'2-digit',weekday:'long',timeZone:'Asia/Seoul'});return `<div class="page-head"><div><div class="eyebrow">${eyebrow}</div><h1>${title}</h1><p>${sub}</p></div><div class="head-actions"><span class="date-label">${todayLabel}</span>${actions}</div></div>`}
 function metric(label,value,unit,foot,ic,color='',action='',data=''){return `<${action?'button':'div'} class="metric ${color}" ${action?`data-action="${action}" ${data}`:''}><span class="metric-label">${label}</span><span class="metric-icon">${icon(ic)}</span><strong>${value}<small>${unit}</small></strong><span class="metric-foot">${foot}</span></${action?'button':'div'}>`}
 function getChannelFilterOptions() {
@@ -2786,10 +2857,29 @@ function renderQuotePreviewButtons(c, sizeCls = 'sm soft') {
 function getQuoteRows() {
   const cs = visibleCustomers();
   const ready = cs.filter(c => c.status === '가견적요청');
-  const published = cs.filter(c => c.quote > 0);
+  const published = cs.filter(c => {
+    const pqList = Array.isArray(c.publishedQuotes) ? c.publishedQuotes.filter(pq => (pq.programType || 'standard') !== 'greenhome') : [];
+    return pqList.length > 0 || (c.quote > 0 && !(Array.isArray(c.publishedQuotes) && c.publishedQuotes.length > 0));
+  });
   const withInquiries = cs.filter(c => Array.isArray(c.quoteInquiries) && c.quoteInquiries.length > 0);
   const allRows = sortByActivityState(
     [...new Map([...ready, ...published, ...withInquiries].map(c => [c.id, c])).values()],
+    getQuoteRowActivityState,
+    (a, b) => (b.date || '').localeCompare(a.date || '') || b.id - a.id
+  );
+  const inquiryRows = allRows.filter(c => Array.isArray(c.quoteInquiries) && c.quoteInquiries.length > 0);
+  return { cs, ready, published, allRows, inquiryRows };
+}
+
+function getGreenQuoteRows() {
+  const cs = visibleCustomers();
+  const ready = cs.filter(c => c.status === '가견적요청');
+  const published = cs.filter(c =>
+    Array.isArray(c.publishedQuotes) && c.publishedQuotes.some(pq => pq.programType === 'greenhome')
+  );
+  const withInquiries = cs.filter(c => Array.isArray(c.quoteInquiries) && c.quoteInquiries.length > 0);
+  const allRows = sortByActivityState(
+    [...new Map([...published, ...ready, ...withInquiries].map(c => [c.id, c])).values()],
     getQuoteRowActivityState,
     (a, b) => (b.date || '').localeCompare(a.date || '') || b.id - a.id
   );
@@ -2829,10 +2919,13 @@ function renderQuoteInquiryDetailRow(c) {
   return box ? `<tr class="quote-inquiry-detail-row"><td colspan="7">${box}</td></tr>` : '';
 }
 
-function expandQuoteListRows(customerList) {
+function expandQuoteListRows(customerList, programFilter = 'standard') {
   const expanded = [];
   for (const c of customerList) {
-    const pqList = Array.isArray(c.publishedQuotes) ? c.publishedQuotes : [];
+    const rawList = Array.isArray(c.publishedQuotes) ? c.publishedQuotes : [];
+    const pqList = programFilter === 'greenhome'
+      ? rawList.filter(pq => pq.programType === 'greenhome')
+      : rawList.filter(pq => (pq.programType || 'standard') !== 'greenhome');
     if (pqList.length > 0) {
       const latestByType = {};
       const countByType = {};
@@ -2996,6 +3089,127 @@ function quotesPage() {
       const rowQuoteKey = `${c.id}:${pq ? pq.version : 0}`;
       return `<tr class="${strip.cls.trim()}"><td><input type="checkbox" data-select-quote="${rowQuoteKey}" ${selectedQuotes.has(rowQuoteKey) ? 'checked' : ''} aria-label="${esc(c.name)} ${hasQuote ? `v${activeVer}` : ''} 선택"></td><td class="card-primary">${custCellHtml}</td><td data-label="견적 구분 · 계약">${typeCellHtml}</td><td data-label="견적 금액 상세" class="money">${priceDetailHtml}</td><td data-label="결제조건 기준액" class="money">${autoTermHtml}</td><td data-label="열람 · 담당">${viewOwnerHtml}</td><td class="card-actions">${actionsHtml}</td></tr>` + (isExpanded ? renderQuoteInquiryDetailRow(c) : '');
     }).join('') : `<tr><td colspan="7"><div class="empty">${icon('file')}<strong>${quoteTab === 'inquiries' ? '접수된 견적 문의가 없습니다.' : '아직 견적 요청 또는 발행된 견적이 없습니다.'}</strong>${quoteTab === 'inquiries' ? '고객이 모바일 견적서에서 문의를 남기면 이곳에 표시됩니다.' : '고객을 등록한 뒤 원본 엑셀로 견적서를 발행해 보세요.'}</div></td></tr>`}</tbody></table></div></section>`;
+}
+
+function greenQuotesPage() {
+  const { ready, published, allRows, inquiryRows } = getGreenQuoteRows();
+  const baseCustomers = greenQuoteTab === 'inquiries' ? inquiryRows : allRows;
+  const displayRows = expandQuoteListRows(baseCustomers, 'greenhome');
+  const totalPublishedCount = published.reduce(
+    (sum, c) => sum + ((Array.isArray(c.publishedQuotes) ? c.publishedQuotes.filter(pq => pq.programType === 'greenhome').length : 0) || 0),
+    0
+  );
+  const allQuotesSelected = displayRows.length > 0 && displayRows.every(({ c, pq }) => selectedGreenQuotes.has(`${c.id}:${pq ? pq.version : 0}`));
+  const tabMeta = [
+    ['all', '전체 그린홈 견적', expandQuoteListRows(allRows, 'greenhome').length, false],
+    ['inquiries', '고객 문의', inquiryRows.length, inquiryRows.length > 0]
+  ];
+  const isStaff = getActiveUser().role !== 'partner';
+  const quoteHeadBtns =
+    (isStaff ? btn('복구 보관함', 'open-archive-vault', 'shield', 'secondary', `data-type="${greenQuoteTab === 'inquiries' ? 'quote_inquiry' : 'quote'}"`) : '') +
+    btn('계약 등록', 'new-contract', 'contract', 'soft', 'data-from="greenQuotes"') +
+    btn('그린홈 견적 만들기', 'new-green-quote', 'plus', 'primary');
+
+  return pageHead('견적관리(그린홈)', '정부 그린리모델링 종료 후 KCC홈씨씨 공식판매점이 직접 운영하는 「그린홈 60 프로그램」 전용 견적 및 일시불·분납 마진 관리', quoteHeadBtns, 'GREENHOME 60 WORKSPACE') +
+    `<div class="metrics">${metric('원본 수령 대기', ready.length, '건', 'KCC 영업지원팀 요청 건', 'clock', 'orange')}${metric('그린홈 발행 견적', totalPublishedCount, '건', `총 ${published.length}명 · 수정 버전 포함`, 'file', 'green')}${metric('고객 열람', published.filter(c => c.viewed).length, '건', '발행 이후 열람한 고객', 'eye', 'green')}${metric('견적 문의', inquiryRows.length, '건', '모바일 견적서 고객 문의', 'bell', 'purple', 'green-quote-tab', 'data-value="inquiries"')}</div>` +
+    `<div class="banner" style="background:#f0fdf4;border-color:#bbf7d0">${icon('info')}<div><b>그린홈 60 프로그램 3대 특별 혜택:</b> ① 월 납부금 10% 지원 (<b>122,000→111,000원</b> / <b>244,000→222,000원</b> / <b>366,000→333,000원</b>) · ② 제휴카드 매월 최대 <b>25,000원</b> 청구할인 · ③ <b>선납금 특별 할인지원</b><br><span style="color:#166534">일시불 할인과 그린홈 60 선납금 할인이 분리되어 각각의 예상 마진을 즉시 비교 확인할 수 있습니다.</span></div></div>` +
+    `<section class="panel"><div class="tabs">${tabMeta.map(([v, l, cnt, isAlert]) => `<button class="tab ${greenQuoteTab === v ? 'active' : ''}" data-action="green-quote-tab" data-value="${v}">${l}${cnt > 0 ? `<span class="count${isAlert ? ' count-red' : ''}">${cnt}</span>` : ''}</button>`).join('')}</div><div class="panel-head"><div><h3>${greenQuoteTab === 'inquiries' ? '고객 견적 문의 내역' : '그린홈 60 견적 발행 · 일시불/그린홈60 마진 현황'}</h3><p>${greenQuoteTab === 'inquiries' ? '모바일 견적서에서 상담·문의를 요청한 고객 목록입니다.' : '일시불 할인 적용 시 마진과 그린홈 60(선납금 할인 적용) 시 마진을 각각 확인하고 새 버전 모바일 견적서를 발행합니다.'}</p></div>${badge('그린홈 60 전용', 'green')}</div><div class="toolbar"><span style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-size:13px"><input type="checkbox" data-select-all="green-quote-versions" ${allQuotesSelected ? 'checked' : ''}> 전체 선택</label><span>목록 <strong>${displayRows.length}</strong>건</span>${selectedGreenQuotes.size ? `· ${btn(`선택 견적 삭제 (${selectedGreenQuotes.size})`, 'delete-selected', 'trash', 'sm danger')}` : ''}</span></div><div class="table-wrap"><table class="mobile-card-table contract-master-table quote-master-table"><thead><tr><th style="width:36px"><input type="checkbox" data-select-all="green-quote-versions" ${allQuotesSelected ? 'checked' : ''} aria-label="그린홈 견적 전체 선택"></th><th style="width:20%">고객 / 견적번호</th><th style="width:12%">견적 구분 · 계약</th><th style="width:23%">일시불 / 그린홈60 금액·마진</th><th style="width:20%">그린홈 60 조건 (10%지원·선납금)</th><th style="width:10%">열람 · 담당</th><th style="width:15%">관리 (견적 · 발송)</th></tr></thead><tbody>${displayRows.length ? displayRows.map(({ c, pq, isLatestOfType, hasMultipleOfType, isPrimaryCustomerRow }) => {
+      const quoteAct = getQuoteRowActivityState(c);
+      const strip = isPrimaryCustomerRow ? activityStripInfo(quoteAct) : { cls: '', badge: '' };
+      const quoteStripBadge = quoteAct.kind === 'updated' ? '' : strip.badge;
+      const inqList = isPrimaryCustomerRow && Array.isArray(c.quoteInquiries) ? c.quoteInquiries : [];
+      const isExpanded = isPrimaryCustomerRow && expandedQuoteInquiries.has(c.id);
+
+      const activeQ = pq || null;
+      const hasQuote = Boolean(pq);
+      const activeTotal = Number(activeQ?.totalPrice || 0);
+      const activeType = activeQ?.quoteType || '가견적';
+      const activeVer = displayQuoteVer(activeQ, (c.publishedQuotes || []).filter(q => q.programType === 'greenhome'));
+      const origPrice = Number(activeQ?.originalPrice || (activeTotal + Number(activeQ?.discountAmount || 0)) || activeTotal);
+      const discAmt = Math.max(0, Number(activeQ?.discountAmount || (origPrice > activeTotal ? origPrice - activeTotal : 0)));
+      const upfrontDisc = Math.max(0, Number(activeQ?.upfrontDiscount || 0));
+      const supplyCost = Number(activeQ?.supplyCost || 0);
+      const cashMargin = supplyCost > 0 ? (activeTotal - supplyCost) : 0;
+      const greenBaseTotal = Math.max(0, origPrice - upfrontDisc);
+      const greenMargin = supplyCost > 0 ? (greenBaseTotal - supplyCost) : 0;
+
+      const custContracts = (db.contracts || []).filter(k => Number(k.cid) === Number(c.id));
+      const latestContract = custContracts[0] || null;
+
+      const custCellHtml = `<div class="contract-cust-cell">
+        <div class="contract-cust-top">
+          ${quoteStripBadge}
+          <button type="button" class="quote-customer-name" data-action="customer" data-id="${c.id}" title="고객 상세 보기" style="background:none;border:0;padding:0;font:inherit;font-weight:700;color:var(--navy);cursor:pointer;text-align:left">${esc(c.name)}</button>
+          <span class="contract-product-tag">${esc(c.product || '창호')}</span>
+        </div>
+        <div class="contract-cust-meta">
+          <span class="contract-id-code">${hasQuote ? `GH-${c.id}-v${activeVer}` : `REQ-${c.id}`}</span>
+          <span class="contract-date-text">${esc(activeQ?.title || c.address || '-')}</span>
+        </div>
+      </div>`;
+
+      const typeBadgeColor = !isLatestOfType ? 'gray' : (activeType === '최종견적' ? 'green' : 'blue');
+      const typeCellHtml = hasQuote
+        ? `<div class="pay-type-cell">
+            <div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center">
+              <span class="badge ${typeBadgeColor}">${esc(activeType)} v${activeVer}</span>
+              ${hasMultipleOfType ? (isLatestOfType ? '<span class="badge green" style="font-size:10px">최신</span>' : '<span class="badge gray" style="font-size:10px">이전버전</span>') : ''}
+            </div>
+            ${latestContract
+              ? `<button type="button" class="quote-contract-linked-chip" data-action="contract" data-id="${esc(latestContract.id)}">✓ 계약등록됨 (${esc(latestContract.type)})</button>`
+              : `<small class="pay-type-sub">발행일 ${esc(activeQ?.date || c.date || '-')}</small>`}
+          </div>`
+        : `<div class="pay-type-cell">${badge('그린홈 미발행', 'orange')}<small class="pay-type-sub">그린홈 견적 등록 필요</small></div>`;
+
+      const priceDetailHtml = activeTotal > 0
+        ? `<div class="contract-price-cell">
+            <div style="display:flex;align-items:baseline;gap:6px;flex-wrap:wrap">
+              <span class="badge gray" style="font-size:10px">일시불</span>
+              <b class="cash-price-val">${won(activeTotal)}</b>
+              ${discAmt > 0 ? `<small style="color:#dc2626">(-${won(discAmt)})</small>` : ''}
+            </div>
+            <div class="contract-price-sub" style="margin-bottom:4px">
+              일시불 마진: <b style="color:${cashMargin >= 0 ? '#15803d' : '#dc2626'}">${cashMargin >= 0 ? '+' : ''}${won(cashMargin)}</b>
+              ${supplyCost > 0 ? `<span style="color:#64748b"> (원가 ${won(supplyCost)})</span>` : ''}
+            </div>
+            <div style="display:flex;align-items:baseline;gap:6px;flex-wrap:wrap;padding-top:4px;border-top:1px dashed #e2e8f0">
+              <span class="badge green" style="font-size:10px">그린홈60</span>
+              <b style="color:#166534">${won(greenBaseTotal)}</b>
+              ${upfrontDisc > 0 ? `<small style="color:#15803d">(선납-${won(upfrontDisc)})</small>` : ''}
+            </div>
+            <div class="contract-price-sub">
+              그린홈60 마진: <b style="color:${greenMargin >= 0 ? '#15803d' : '#dc2626'}">${greenMargin >= 0 ? '+' : ''}${won(greenMargin)}</b>
+            </div>
+          </div>`
+        : `<div class="contract-price-cell"><span style="color:#94a3b8;font-weight:600">미발행 (—)</span><div class="contract-price-sub">그린홈 견적 등록 후 산출</div></div>`;
+
+      const up111 = Math.max(0, Math.max(0, origPrice - 5000000) - upfrontDisc);
+      const up222 = Math.max(0, Math.max(0, origPrice - 10000000) - upfrontDisc);
+      const up333 = Math.max(0, Math.max(0, origPrice - 15000000) - upfrontDisc);
+      const autoTermHtml = origPrice > 0
+        ? `<div class="contract-paid-cell" style="font-size:11.5px;line-height:1.5">
+            <div><span class="rental-tag" style="background:#dcfce7;color:#166534">111플랜</span> <b>월 111,000원</b> <small style="color:#64748b">(선납 ${won(up111)})</small></div>
+            ${origPrice > 10000000 ? `<div><span class="rental-tag" style="background:#dcfce7;color:#166534">222플랜</span> <b>월 222,000원</b> <small style="color:#64748b">(선납 ${won(up222)})</small></div>` : ''}
+            ${origPrice > 15000000 ? `<div><span class="rental-tag" style="background:#dcfce7;color:#166534">333플랜</span> <b>월 333,000원</b> <small style="color:#64748b">(선납 ${won(up333)})</small></div>` : ''}
+            <div style="color:#64748b;font-size:10.5px">기본 122k/244k/366k · 제휴카드 -25,000원</div>
+          </div>`
+        : `<span style="font-size:11.5px;color:#94a3b8">—</span>`;
+
+      const viewOwnerHtml = `<div class="contract-status-cell">
+        ${hasQuote ? badge(activeQ?.viewed ?? c.viewed ? '열람완료' : '미열람', (activeQ?.viewed ?? c.viewed) ? 'green' : 'gray') : badge('발송전', 'gray')}
+        <small class="pay-type-sub">담당 ${esc(c.owner || '미배정')}${c.dispatchCount ? ` · 발송 ${c.dispatchCount}회` : ''}</small>
+      </div>`;
+
+      const qIdAttr = activeQ?.id ? ` data-quote-id="${activeQ.id}"` : '';
+      const actionsHtml = `<div class="actions">
+        ${hasQuote ? btn(`${activeType} v${activeVer} 보기`, 'preview', 'eye', 'sm soft', `data-id="${c.id}" data-type="${esc(activeType)}" data-program="greenhome"${qIdAttr}`) : ''}
+        ${hasQuote ? btn('문자·카톡', 'send-quote', 'send', 'sm soft', `data-id="${c.id}" data-type="${esc(activeType)}" data-program="greenhome"${qIdAttr}`) : ''}
+        ${btn(hasQuote ? '그린홈 수정' : '그린홈 등록', 'new-green-quote', hasQuote ? 'edit' : 'upload', hasQuote ? 'sm' : 'sm primary', `data-id="${c.id}"${hasQuote ? ` data-type="${esc(activeType)}"${qIdAttr}` : ''}`)}
+      </div>`;
+
+      const rowQuoteKey = `${c.id}:${pq ? pq.version : 0}`;
+      return `<tr class="${strip.cls.trim()}"><td><input type="checkbox" data-select-green-quote="${rowQuoteKey}" ${selectedGreenQuotes.has(rowQuoteKey) ? 'checked' : ''} aria-label="${esc(c.name)} 선택"></td><td class="card-primary">${custCellHtml}</td><td data-label="견적 구분 · 계약">${typeCellHtml}</td><td data-label="일시불 / 그린홈60 마진" class="money">${priceDetailHtml}</td><td data-label="그린홈 60 조건" class="money">${autoTermHtml}</td><td data-label="열람 · 담당">${viewOwnerHtml}</td><td class="card-actions">${actionsHtml}</td></tr>` + (isExpanded ? renderQuoteInquiryDetailRow(c) : '');
+    }).join('') : `<tr><td colspan="7"><div class="empty">${icon('file')}<strong>아직 그린홈 60 견적이 없습니다.</strong>고객을 선택한 뒤 [그린홈 견적 만들기]로 견적서를 발행해 보세요.</div></td></tr>`}</tbody></table></div></section>`;
 }
 function getContractSchedules(k, isRental = false, fallbackUpfront = 0) {
   if (Array.isArray(k?.schedules) && k.schedules.length) return k.schedules;
@@ -8170,7 +8384,7 @@ if(tab==='quotes')content=`
     </div>
     <div class="actions" style="margin-bottom:14px">
       ${isPartnerUser()?btn('본사 견적 요청','request-quote','plus','primary sm',`data-id="${id}"`):''}
-      ${isHqAdminUser()?btn('견적등록 바로가기','go-quote-editor','plus','primary sm',`data-id="${id}"`):''}
+      ${isHqAdminUser()?btn('견적등록 바로가기','go-quote-editor','plus','primary sm',`data-id="${id}"`)+btn('견적(그린홈) 바로가기','go-quote-editor','plus','soft sm',`data-id="${id}" data-program="greenhome"`):''}
       ${c.quote?btn('문자·카톡 발송창 열기','send-quote','send','sm soft',`data-id="${id}"`)+btn('대표 링크 복사','copy-quote','copy','sm',`data-id="${id}"`):''}
     </div>
     ${(Array.isArray(c.quoteInquiries) && c.quoteInquiries.length) ? `<div style="margin-bottom:14px">${renderQuoteInquiryBox(c, { showCustomerBtn: false })}</div>` : ''}
@@ -8265,8 +8479,14 @@ const rawAddr = String(c.address || '').trim();
 const addrMatch = rawAddr.match(/^(.+?\([^)]+\))\s+(.+)$/);
 const addrBase = addrMatch ? addrMatch[1] : rawAddr;
 const addrDetail = addrMatch ? addrMatch[2] : '';
-const adminQuoteEditorSideBtn = isHqAdminUser() ? btn('견적등록 바로가기', 'go-quote-editor', 'plus', 'soft sm block', `data-id="${id}"`) : '';
-const adminQuoteEditorFooterBtn = isHqAdminUser() ? btn('견적등록 바로가기', 'go-quote-editor', 'plus', 'sm soft', `data-id="${id}"`) : '';
+const adminQuoteEditorSideBtn = isHqAdminUser()
+  ? (btn('견적등록 바로가기', 'go-quote-editor', 'plus', 'soft sm block', `data-id="${id}"`) +
+     btn('견적(그린홈) 바로가기', 'go-quote-editor', 'plus', 'soft sm block', `data-id="${id}" data-program="greenhome" style="color:#15803d;border-color:#bbf7d0;background:#f0fdf4"`))
+  : '';
+const adminQuoteEditorFooterBtn = isHqAdminUser()
+  ? (btn('견적등록 바로가기', 'go-quote-editor', 'plus', 'sm soft', `data-id="${id}"`) +
+     btn('견적(그린홈) 바로가기', 'go-quote-editor', 'plus', 'sm soft', `data-id="${id}" data-program="greenhome" style="color:#15803d;border-color:#bbf7d0;background:#f0fdf4"`))
+  : '';
 const quoteShortcutBtn = isPartnerUser() ? btn('본사 견적 요청', 'request-quote', 'plus', 'soft sm', `data-id="${id}"`) : '';
 const quoteSideShortcutBtn = isPartnerUser() ? btn('본사 견적 요청', 'request-quote', 'plus', 'primary sm block', `data-id="${id}"`) : '';
 const displayCustCh = getCustomerChannel(c);
@@ -8490,6 +8710,7 @@ async function runDaangnSheetSync() {
 let custPickerQuery = '';
 let custPickerFilter = 'all';
 let custPickerPresetType = '';
+let custPickerProgramType = 'standard';
 
 function renderCustPickerRows() {
   const q = custPickerQuery.trim().toLowerCase();
@@ -8526,7 +8747,7 @@ function renderCustPickerRows() {
   `).join('');
 }
 
-function openQuoteCustomerPicker(presetType = '') {
+function openQuoteCustomerPicker(presetType = '', programType = 'standard') {
   if (!canManageQuotes()) {
     toast('견적 작성 권한이 없습니다.');
     return;
@@ -8534,6 +8755,7 @@ function openQuoteCustomerPicker(presetType = '') {
   custPickerQuery = '';
   custPickerFilter = 'all';
   custPickerPresetType = presetType || '';
+  custPickerProgramType = programType === 'greenhome' ? 'greenhome' : 'standard';
   const allCount = visibleCustomers().length;
   const unquotedCount = visibleCustomers().filter(c => !(c.quote > 0)).length;
   const quotedCount = visibleCustomers().filter(c => c.quote > 0).length;
@@ -8590,6 +8812,7 @@ function createEmptyVariantState(key = 'villaz') {
     margin: 100,
     marginScope: 'material',
     discount: 0,
+    upfrontDiscount: 0,
     source: '',
     meta: null,
     excelGrandTotal: null,
@@ -8612,6 +8835,7 @@ function stashActiveEditorVariant() {
     margin: Number(editor.margin ?? 100),
     marginScope: editor.marginScope === 'all' ? 'all' : 'material',
     discount: Number(editor.discount || 0),
+    upfrontDiscount: Number(editor.upfrontDiscount || 0),
     source: editor.source || '',
     meta: editor.meta ? JSON.parse(JSON.stringify(editor.meta)) : null,
     excelGrandTotal: editor.excelGrandTotal ?? null,
@@ -8631,6 +8855,7 @@ function applyVariantStateToEditor(vKey = 'villaz') {
   editor.margin = Number(st.margin ?? 100);
   editor.marginScope = st.marginScope === 'all' ? 'all' : 'material';
   editor.discount = Number(st.discount || 0);
+  editor.upfrontDiscount = Number(st.upfrontDiscount || 0);
   editor.source = st.source || '';
   editor.meta = st.meta ? JSON.parse(JSON.stringify(st.meta)) : null;
   editor.excelGrandTotal = st.excelGrandTotal ?? null;
@@ -8675,7 +8900,10 @@ function calcVariantStateTotal(vState) {
   const discount = Math.min(originalPrice, Math.max(0, parseNum(vState.discount || 0)));
   const total = Math.max(0, originalPrice - discount);
   const profit = total - supplyCost;
-  return { cost, supplyCost, materialSubtotal, extraSubtotal, sale, vat, originalPrice, discount, total, profit, itemCount: vState.items.length };
+  const upfrontDiscount = Math.min(originalPrice, Math.max(0, parseNum(vState.upfrontDiscount || 0)));
+  const greenTotal = Math.max(0, originalPrice - upfrontDiscount);
+  const greenProfit = greenTotal - supplyCost;
+  return { cost, supplyCost, materialSubtotal, extraSubtotal, sale, vat, originalPrice, discount, total, profit, upfrontDiscount, greenTotal, greenProfit, itemCount: vState.items.length };
 }
 
 async function loadQuoteIntoEditor(cid, targetType = '', targetQuoteId = null) {
@@ -8715,6 +8943,7 @@ async function loadQuoteIntoEditor(cid, targetType = '', targetQuoteId = null) {
           margin: Number(sv.marginRate ?? 100),
           marginScope: sv.marginScope === 'all' ? 'all' : 'material',
           discount: Number(sv.discountAmount || 0),
+          upfrontDiscount: Number(sv.upfrontDiscount ?? sv.upfront_discount ?? eq.meta?.upfront_discount ?? 0),
           source: sv.sourceFileName ? `${sv.sourceFileName} (v${eq.type_version || eq.version} 불러옴)` : `기존 ${def.label} (v${eq.type_version || eq.version}) 불러옴`,
           meta: sv.meta || null,
           excelGrandTotal: Number(sv.supplyCost) > 0 ? Number(sv.supplyCost) : null,
@@ -8753,6 +8982,7 @@ async function loadQuoteIntoEditor(cid, targetType = '', targetQuoteId = null) {
       editor.margin = Number(eq.margin_rate ?? 100);
       editor.marginScope = savedScope === 'all' ? 'all' : (savedScope === 'material' ? 'material' : (hasExtraNon100 ? 'all' : 'material'));
       editor.discount = Number(eq.discount_amount) || 0;
+      editor.upfrontDiscount = Number(eq.meta?.upfront_discount ?? eq.meta?.editor_state?.upfrontDiscount ?? 0);
       editor.type = eq.quote_type || editor.type || '가견적';
       editor.title = eq.title || editor.title;
       editor.memo = eq.memo || '';
@@ -8808,7 +9038,7 @@ async function loadQuoteIntoEditor(cid, targetType = '', targetQuoteId = null) {
   return false;
 }
 
-function openEditor(id, presetType = '', presetQuoteId = null) {
+function openEditor(id, presetType = '', presetQuoteId = null, programType = 'standard') {
   if (!canManageQuotes()) {
     if (id) {
       audit(id, '견적 작성 요청');
@@ -8816,19 +9046,24 @@ function openEditor(id, presetType = '', presetQuoteId = null) {
     }
     return;
   }
+  const resolvedProg = programType === 'greenhome' ? 'greenhome' : 'standard';
   if (!id) {
-    openQuoteCustomerPicker(presetType);
+    openQuoteCustomerPicker(presetType, resolvedProg);
     return;
   }
   const c = accessibleC(id);
   if (!c) {
-    openQuoteCustomerPicker(presetType);
+    openQuoteCustomerPicker(presetType, resolvedProg);
     return;
   }
-  const hasExisting = Boolean(c.quote > 0 || c.roughQuote || c.finalQuote || presetQuoteId);
+  const matchingQuotes = (c.publishedQuotes || []).filter(pq => (pq.programType || 'standard') === resolvedProg);
+  const hasExisting = resolvedProg === 'greenhome'
+    ? Boolean(matchingQuotes.length > 0 || presetQuoteId)
+    : Boolean(c.quote > 0 || c.roughQuote || c.finalQuote || presetQuoteId);
   const initType = presetType || (c.finalQuote ? '최종견적' : (c.roughQuote ? '가견적' : '가견적'));
   editor = {
     cid: c.id,
+    programType: resolvedProg,
     activeVariant: 'villaz',
     partialSubLabel: '',
     variants: {
@@ -8839,6 +9074,7 @@ function openEditor(id, presetType = '', presetQuoteId = null) {
     margin: 100,
     marginScope: 'material', // 기본값: 자재만 적용 (기타견적 제외)
     discount: 0,
+    upfrontDiscount: 0,
     type: initType,
     source: '',
     title: initType === '최종견적' ? `${c.product} 방문실측 확정 견적서` : `${c.product} 교체 견적서`,
@@ -8852,13 +9088,13 @@ function openEditor(id, presetType = '', presetQuoteId = null) {
   };
   renderEditor();
   if (hasExisting) {
-    loadQuoteIntoEditor(c.id, presetType || initType, presetQuoteId);
+    loadQuoteIntoEditor(c.id, presetType || initType, presetQuoteId || (resolvedProg === 'greenhome' && matchingQuotes[0]?.id ? matchingQuotes[0].id : null));
   }
 }
 
 function editorTotal() {
   if (!editor) {
-    return { cost: 0, supplyCost: 0, materialSubtotal: 0, extraSubtotal: 0, sale: 0, vat: 0, originalPrice: 0, discount: 0, total: 0, profit: 0, netProfitExVat: 0 };
+    return { cost: 0, supplyCost: 0, materialSubtotal: 0, extraSubtotal: 0, sale: 0, vat: 0, originalPrice: 0, discount: 0, total: 0, profit: 0, upfrontDiscount: 0, greenTotal: 0, greenProfit: 0, netProfitExVat: 0 };
   }
   let rawItemsCostSum = 0;
   let materialSubtotal = 0;
@@ -8881,8 +9117,11 @@ function editorTotal() {
   const discount = Math.min(originalPrice, Math.max(0, parseNum(editor.discount || 0)));
   const total = Math.max(0, originalPrice - discount);
   const profit = total - supplyCost;
+  const upfrontDiscount = Math.min(originalPrice, Math.max(0, parseNum(editor.upfrontDiscount || 0)));
+  const greenTotal = Math.max(0, originalPrice - upfrontDiscount);
+  const greenProfit = greenTotal - supplyCost;
   const netProfitExVat = sale - cost;
-  return { cost, supplyCost, materialSubtotal, extraSubtotal, sale, vat, originalPrice, discount, total, profit, netProfitExVat };
+  return { cost, supplyCost, materialSubtotal, extraSubtotal, sale, vat, originalPrice, discount, total, profit, upfrontDiscount, greenTotal, greenProfit, netProfitExVat };
 }
 
 function editorSubtotalsBarHtml(t = editorTotal()) {
@@ -8918,6 +9157,25 @@ function editorSummary() {
   }
   const profitClass = t.profit >= 0 ? 'is-pos' : 'is-neg';
   const profitSign = t.profit > 0 ? '+' : '';
+  const isGreen = editor?.programType === 'greenhome';
+  const greenProfitClass = t.greenProfit >= 0 ? 'is-pos' : 'is-neg';
+  const greenProfitSign = t.greenProfit > 0 ? '+' : '';
+  const up111 = Math.max(0, Math.max(0, t.originalPrice - 5000000) - (t.upfrontDiscount || 0));
+  const up222 = Math.max(0, Math.max(0, t.originalPrice - 10000000) - (t.upfrontDiscount || 0));
+  const up333 = Math.max(0, Math.max(0, t.originalPrice - 15000000) - (t.upfrontDiscount || 0));
+  const origUp111 = Math.max(0, t.originalPrice - 5000000);
+  const origUp222 = Math.max(0, t.originalPrice - 10000000);
+  const origUp333 = Math.max(0, t.originalPrice - 15000000);
+  const ufPreviewEl = $('#editor-green-upfront-preview');
+  if (ufPreviewEl) {
+    const fmtUfRow = (label, orig, fin) => orig > 0
+      ? `<div style="display:flex;justify-content:space-between;align-items:center;gap:6px"><span>${label}</span><span>${t.upfrontDiscount > 0 ? `<del style="color:#94a3b8;margin-right:4px">${won(orig)}</del>` : ''}<b style="color:#166534">${won(fin)}</b></span></div>`
+      : `<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;color:#94a3b8"><span>${label}</span><span>해당없음</span></div>`;
+    ufPreviewEl.innerHTML =
+      fmtUfRow('111플랜 선납금', origUp111, up111) +
+      fmtUfRow('222플랜 선납금', origUp222, up222) +
+      fmtUfRow('333플랜 선납금', origUp333, up333);
+  }
   return `
     <div class="summary-supply-box">
       <div class="summary-line">
@@ -8936,13 +9194,13 @@ function editorSummary() {
     <div class="summary-line is-highlight"><span>부가세 포함 총액 <small>(절삭 기준)</small></span><b>${won(t.originalPrice)}</b></div>
     ${t.discount > 0 ? `<div class="summary-line is-discount"><span>일시불 특별 할인</span><b>-${won(t.discount)}</b></div>` : ''}
     <div class="summary-total">
-      <span style="font-size:11px;color:#8498b6">${t.discount > 0 ? '할인 적용 최종 합계' : '고객 최종 합계금액'}<br><small style="font-weight:400">(VAT 포함)</small></span>
+      <span style="font-size:11px;color:#8498b6">${t.discount > 0 ? '일시불 할인 적용 합계' : '일시불 합계금액'}<br><small style="font-weight:400">(VAT 포함)</small></span>
       <b>${won(t.total)}</b>
     </div>
     <div class="summary-profit-box ${profitClass}">
       <div class="summary-profit-header">
-        <span class="profit-title">예상 마진금액</span>
-        <small class="profit-subtitle">(최종합계 - 공급원가)</small>
+        <span class="profit-title">${isGreen ? '① 일시불 예상 마진금액' : '예상 마진금액'}</span>
+        <small class="profit-subtitle">(일시불 합계 - 공급원가)</small>
       </div>
       <div class="summary-profit-amount">
         <b>${profitSign}${won(t.profit)}</b>
@@ -8950,7 +9208,22 @@ function editorSummary() {
       <div class="summary-subline">
         <span>공급원가·마진은 고객 견적서에 절대 노출되지 않습니다.</span>
       </div>
-    </div>`;
+    </div>
+    ${isGreen ? `
+    <div class="summary-profit-box ${greenProfitClass}" style="margin-top:8px;border-color:#bbf7d0;background:#f0fdf4">
+      <div class="summary-profit-header">
+        <span class="profit-title" style="color:#166534">② 그린홈 60 예상 마진금액</span>
+        <small class="profit-subtitle">(총액 - 선납금할인 - 원가)</small>
+      </div>
+      <div class="summary-profit-amount">
+        <b style="color:${t.greenProfit >= 0 ? '#15803d' : '#dc2626'}">${greenProfitSign}${won(t.greenProfit)}</b>
+      </div>
+      <div style="margin-top:6px;padding-top:6px;border-top:1px dashed #bbf7d0;font-size:11px;color:#166534;line-height:1.5">
+        <div>· 월 111,000원 <small>(기본122k)</small> : 선납금 <b>${won(up111)}</b></div>
+        <div>· 월 222,000원 <small>(기본244k)</small> : 선납금 <b>${won(up222)}</b></div>
+        <div>· 월 333,000원 <small>(기본366k)</small> : 선납금 <b>${won(up333)}</b></div>
+      </div>
+    </div>` : ''}`;
 }
 
 function syncEditorLivePreview() {
@@ -9004,7 +9277,9 @@ function renderEditor() {
     const draftPayload = buildDraftMobileQuote(c, editor, t);
     sessionStorage.setItem('kcc_draft_quote_preview', JSON.stringify(draftPayload));
   }
-  const liveIframeSrc = '/quote.html?preview=1&embed=1&draft=1&type=' + encodeURIComponent(editor.type || '가견적') + '&view=quote&device=mobile';
+  const isGreenEditor = editor.programType === 'greenhome';
+  const livePreviewPage = isGreenEditor ? '/quote-green.html' : '/quote.html';
+  const liveIframeSrc = livePreviewPage + '?preview=1&embed=1&draft=1&type=' + encodeURIComponent(editor.type || '가견적') + '&view=quote&device=mobile';
 
   const meta = editor.meta;
   const metaBannerHtml = meta ? `
@@ -9223,10 +9498,29 @@ function renderEditor() {
             <button type="button" class="btn sm ${editor.marginScope === 'all' ? 'soft' : ''}" style="flex:1" data-action="apply-margin-all">전체 적용</button>
             <button type="button" class="btn sm" data-action="reset-margin-100">100% 초기화</button>
           </div>
-          <div class="field" style="margin:6px 0 14px">
-            <label for="discount-input">일시불 할인 금액 설정 (고객 견적서 표시)</label>
-            <input class="input money" type="text" id="discount-input" inputmode="numeric" data-money="1" value="${num(editor.discount || 0)}" placeholder="0">
+          <div style="margin:6px 0 12px;padding:10px;border:1px solid #dbe4f2;border-radius:8px;background:#f8fafc">
+            <div style="font-size:11px;font-weight:800;color:#1e293b;margin-bottom:6px">① 일시불 가격 / 할인 설정</div>
+            <div class="field" style="margin:0">
+              <label for="discount-input" style="font-size:11px">일시불 특별 할인 금액 (고객 견적서 표시)</label>
+              <input class="input money" type="text" id="discount-input" inputmode="numeric" data-money="1" value="${num(editor.discount || 0)}" placeholder="0">
+            </div>
           </div>
+          ${isGreenEditor ? `
+          <div style="margin:0 0 12px;padding:10px;border:1px solid #bbf7d0;border-radius:8px;background:#f0fdf4">
+            <div style="font-size:11px;font-weight:800;color:#166534;margin-bottom:6px">② 그린홈 60 / 선납금 특별 할인 설정</div>
+            <div class="field" style="margin:0">
+              <label for="upfront-discount-input" style="font-size:11px;color:#166534">선납금 특별 할인지원</label>
+              <input class="input money" type="text" id="upfront-discount-input" inputmode="numeric" data-money="1" value="${num(editor.upfrontDiscount || 0)}" placeholder="0">
+            </div>
+            <div style="display:flex;gap:4px;margin-top:6px">
+              <button type="button" class="btn sm soft" style="flex:1;padding:4px 6px;font-size:11px" data-action="set-upfront-discount" data-value="0">0원</button>
+              <button type="button" class="btn sm soft" style="flex:1;padding:4px 6px;font-size:11px" data-action="set-upfront-discount" data-value="100000">10만</button>
+              <button type="button" class="btn sm soft" style="flex:1;padding:4px 6px;font-size:11px" data-action="set-upfront-discount" data-value="200000">20만</button>
+              <button type="button" class="btn sm primary" style="flex:1;padding:4px 6px;font-size:11px" data-action="set-upfront-discount" data-value="300000">30만</button>
+            </div>
+            <div id="editor-green-upfront-preview" style="margin-top:8px;padding:7px 8px;border-radius:6px;background:#ffffff;border:1px solid #bbf7d0;font-size:11px;line-height:1.55;color:#166534"></div>
+            <small style="display:block;margin-top:5px;font-size:10px;color:#15803d;line-height:1.35">기본 월 납부금 122k/244k/366k → 10% 지원 111k/222k/333k 자동 적용</small>
+          </div>` : ''}
           <div id="quote-summary">${editorSummary()}</div>
         </aside>
 
@@ -9257,18 +9551,22 @@ function renderEditor() {
     ${btn('견적 발행하기', 'publish-quote', 'send', 'primary')}`;
 
   openDialog(
-    '고객 견적서 만들기',
+    isGreenEditor ? '고객 견적서 만들기 (그린홈 60 전용)' : '고객 견적서 만들기',
     body,
     footer,
     'quote-dialog' + (editor.showLivePreview ? ' has-live-preview' : ''),
     `${esc(c.name)} (No.${c.id}) · ${esc(c.address)}`
   );
+  if (isGreenEditor) {
+    const sumBox = $('#quote-summary');
+    if (sumBox) sumBox.innerHTML = editorSummary();
+  }
 }
 function quoteMarkup(c,q=null){const total=q?.total||c.quote,items=q?.items||[{name:c.product+' 맞춤 시공',qty:1},{name:'철거 · 설치 및 마감',qty:1}];return `<div class="phone-preview"><div class="phone-top"><div class="phone-brand" style="display:flex;align-items:center;gap:6px"><img src="${ADMIN_LOGO_URL}" alt="KCC 홈씨씨" style="height:18px;width:auto;vertical-align:middle;display:inline-block;object-fit:contain"><span>· 나의 공사 견적</span></div><h2>${esc(c.name)}님을 위한<br>더 편안한 우리 집.</h2><p>${esc(c.address)}<br>${esc(q?.title||c.product+' 교체 견적')} · ${q?.type||'가견적'}</p></div><div class="phone-body"><div class="phone-price">고객 견적금액<strong>${won(total)}</strong><small>부가세 포함 · 현장 실측 및 공사 조건에 따라 변경 가능</small></div><section class="phone-block"><h4>공사 내용</h4>${items.map(i=>`<div class="summary-line"><span>${esc(i.name)}</span><b>${i.qty}식</b></div>`).join('')}</section><section class="phone-block"><h4>원하시는 방법으로 진행하세요.</h4><div class="phone-actions">${btn('상담 요청','mobile-consult','phone','',`data-id="${c.id}"`)}${btn('실측 신청','schedule','calendar','soft',`data-id="${c.id}"`)}</div><div class="divider" style="margin:15px 0"></div><div class="summary-line"><span>렌탈 신청</span><b>조건 확인 후 상담</b></div><p class="field-hint">월 납부금과 기간은 렌탈사 최종 조건에 따라 확정됩니다.</p>${btn('렌탈 신청 체험','rental-start','arrow','primary block',`data-id="${c.id}"`)}</section><p style="text-align:center;font-size:9px;color:#a8b3c3">(주)라이프앤조이 · KCC홈씨씨 파트너<br>고객 화면 미리보기 · 실제 신청 및 결제 미연결</p></div></div>`}
-function openPreview(id, q = null, viewMode = 'quote', preferredType = '', quoteId = null) {
+function openPreview(id, q = null, viewMode = 'quote', preferredType = '', quoteId = null, programType = '') {
   const c = accessibleC(id);
   if (!c) return;
-  if (!q && !c.quote) {
+  if (!q && !c.quote && !(Array.isArray(c.publishedQuotes) && c.publishedQuotes.length > 0)) {
     toast('발행된 견적이 없습니다.');
     return;
   }
@@ -9277,21 +9575,28 @@ function openPreview(id, q = null, viewMode = 'quote', preferredType = '', quote
   activeDraftPreview = q || null;
   previewQuoteId = quoteId || null;
   previewQuoteType = preferredType || (q ? (q.type || '가견적') : (c.quoteType || (c.finalQuote ? '최종견적' : '가견적')));
+  const matchedPq = quoteId && Array.isArray(c.publishedQuotes)
+    ? c.publishedQuotes.find(pq => Number(pq.id) === Number(quoteId) || Number(pq.version) === Number(quoteId))
+    : null;
+  const resolvedProg = programType || q?.programType || matchedPq?.programType || (page === 'greenQuotes' ? 'greenhome' : 'standard');
+  const previewPagePath = resolvedProg === 'greenhome' ? '/quote-green.html' : '/quote.html';
 
   let iframeSrc = '';
   if (q) {
-    const draftClone = { ...q, type: previewQuoteType };
+    const draftClone = { ...q, type: previewQuoteType, programType: resolvedProg };
     const draftPayload = buildDraftMobileQuote(c, draftClone, draftClone);
     sessionStorage.setItem('kcc_draft_quote_preview', JSON.stringify(draftPayload));
-    iframeSrc = '/quote.html?preview=1&embed=1&draft=1&type=' + encodeURIComponent(previewQuoteType) + '&view=' + encodeURIComponent(previewViewMode) + '&device=' + encodeURIComponent(previewDeviceWidth);
+    iframeSrc = previewPagePath + '?preview=1&embed=1&draft=1&type=' + encodeURIComponent(previewQuoteType) + '&view=' + encodeURIComponent(previewViewMode) + '&device=' + encodeURIComponent(previewDeviceWidth);
   } else {
     const fallbackTotal = Number((previewQuoteType === '최종견적' ? c.finalQuote?.totalPrice : c.roughQuote?.totalPrice) || c.quote) || 0;
     const fallbackSale = trunc10(Math.round(fallbackTotal / 1.1));
     const fallbackPayload = buildDraftMobileQuote(
       c,
       {
+        programType: resolvedProg,
         margin: 100,
         discount: 0,
+        upfrontDiscount: Number(matchedPq?.upfrontDiscount || 0),
         type: previewQuoteType,
         title: (c.product || '창호') + ' ' + previewQuoteType,
         items: [
@@ -9302,10 +9607,10 @@ function openPreview(id, q = null, viewMode = 'quote', preferredType = '', quote
     );
     sessionStorage.setItem('kcc_fallback_quote_preview', JSON.stringify(fallbackPayload));
     const qIdParam = previewQuoteId ? ('&quoteId=' + encodeURIComponent(previewQuoteId)) : '';
-    iframeSrc = '/quote.html?preview=1&embed=1&projectId=' + encodeURIComponent(c.id) + '&type=' + encodeURIComponent(previewQuoteType) + qIdParam + '&view=' + encodeURIComponent(previewViewMode) + '&device=' + encodeURIComponent(previewDeviceWidth);
+    iframeSrc = previewPagePath + '?preview=1&embed=1&projectId=' + encodeURIComponent(c.id) + '&type=' + encodeURIComponent(previewQuoteType) + qIdParam + '&view=' + encodeURIComponent(previewViewMode) + '&device=' + encodeURIComponent(previewDeviceWidth);
   }
 
-  const publicLink = '/quote.html';
+  const publicLink = previewPagePath;
 
   const roughLabel = q
     ? '가견적 초안'
@@ -9351,7 +9656,7 @@ function openPreview(id, q = null, viewMode = 'quote', preferredType = '', quote
     : '<small>현재 열람 중인 <b>[' + esc(previewQuoteType) + ']</b> 금액으로 바로 계약을 등록하거나 고객에게 발송할 수 있습니다.</small>' +
       '<button class="btn purple-btn" id="preview-contract-btn" data-action="new-contract" data-id="' + c.id + '" data-quote-type="' + esc(previewQuoteType) + '" data-from="preview">' + icon('contract') + esc(previewQuoteType) + ' 금액으로 계약 등록</button>' +
       '<button class="btn" id="preview-copy-btn" data-action="copy-quote" data-id="' + c.id + '" data-type="' + esc(previewQuoteType) + '">' + icon('link') + esc(previewQuoteType) + ' 링크 복사</button>' +
-      (isHqAdminUser() ? btn('견적 수정', 'go-quote-editor', 'edit', '', `data-id="${c.id}" data-type="${esc(previewQuoteType)}"${previewQuoteId ? ` data-quote-id="${previewQuoteId}"` : ''}`) : '') +
+      (isHqAdminUser() ? btn('견적 수정', 'go-quote-editor', 'edit', '', `data-id="${c.id}" data-type="${esc(previewQuoteType)}" data-program="${esc(resolvedProg)}"${previewQuoteId ? ` data-quote-id="${previewQuoteId}"` : ''}`) : '') +
       '<button class="btn primary" id="preview-send-btn" data-action="send-quote" data-id="' + c.id + '" data-type="' + esc(previewQuoteType) + '">' + icon('send') + esc(previewQuoteType) + ' 문자·카톡 발송</button>' +
       btn('닫기', 'close');
 
@@ -10847,7 +11152,7 @@ case'delete-note':{
     el.disabled = false;
   }
   break;
-}case'quote-tab':quoteTab=v;selected.clear();selectedQuotes.clear();render();break;case'toggle-quote-inquiry':{const numId=Number(id);if(expandedQuoteInquiries.has(numId))expandedQuoteInquiries.delete(numId);else expandedQuoteInquiries.add(numId);const keepY=window.scrollY;render();window.scrollTo(0,keepY);break}case'contract-tab':contractTab=v;render();break;case'settings-tab':settingsTab=v;render();if(v==='integrations')refreshMessagingStatus(true);if(v==='sms-history')loadSmsHistoryData(true);break;
+}case'quote-tab':quoteTab=v;selected.clear();selectedQuotes.clear();render();break;case'green-quote-tab':greenQuoteTab=v;selected.clear();selectedGreenQuotes.clear();render();break;case'toggle-quote-inquiry':{const numId=Number(id);if(expandedQuoteInquiries.has(numId))expandedQuoteInquiries.delete(numId);else expandedQuoteInquiries.add(numId);const keepY=window.scrollY;render();window.scrollTo(0,keepY);break}case'contract-tab':contractTab=v;render();break;case'settings-tab':settingsTab=v;render();if(v==='integrations')refreshMessagingStatus(true);if(v==='sms-history')loadSmsHistoryData(true);break;
 case'clear-quote-phone':{
   (async()=>{
     try{
@@ -10867,9 +11172,10 @@ case'clear-quote-phone':{
     }
   })();
   break;
-}case'new-quote':openEditor(id, el.dataset.type || '', el.dataset.quoteId ? Number(el.dataset.quoteId) : null);break;
-  case'preview':openPreview(id, null, 'quote', el.dataset.type || '', el.dataset.quoteId || null);break;
-  case'editor-preview':stashActiveEditorVariant();openPreview(editor.cid, { ...editor, ...editorTotal() }, 'quote', el.dataset.type || editor.type || '가견적');break;
+}case'new-quote':openEditor(id, el.dataset.type || '', el.dataset.quoteId ? Number(el.dataset.quoteId) : null, el.dataset.program || 'standard');break;
+  case'new-green-quote':openEditor(id, el.dataset.type || '', el.dataset.quoteId ? Number(el.dataset.quoteId) : null, 'greenhome');break;
+  case'preview':openPreview(id, null, 'quote', el.dataset.type || '', el.dataset.quoteId || null, el.dataset.program || '');break;
+  case'editor-preview':stashActiveEditorVariant();openPreview(editor.cid, { ...editor, ...editorTotal() }, 'quote', el.dataset.type || editor.type || '가견적', null, editor.programType || 'standard');break;
 case'open-customer-window':{
   const c = accessibleC(id);
   if (!c) break;
@@ -10899,7 +11205,9 @@ case'open-customer-window':{
       break;
     }
     const finalTok = data?.quote?.access_token || targetToken;
-    const targetUrl = finalTok ? (`/quote.html?token=${encodeURIComponent(finalTok)}`) : '/quote.html';
+    const isGreenTok = data?.quote?.program_type === 'greenhome' || page === 'greenQuotes';
+    const basePage = isGreenTok ? '/quote-green.html' : '/quote.html';
+    const targetUrl = finalTok ? (`${basePage}?token=${encodeURIComponent(finalTok)}`) : basePage;
     if (win && !win.closed) {
       win.location.href = targetUrl;
     } else {
@@ -10911,7 +11219,18 @@ case'open-customer-window':{
   }
   break;
 }
-  case'send-quote':openSendQuote(id, el.dataset.type || '', el.dataset.quoteId ? Number(el.dataset.quoteId) : null);break;
+  case'send-quote':openSendQuote(id, el.dataset.type || '', el.dataset.quoteId ? Number(el.dataset.quoteId) : null, el.dataset.program || '');break;
+  case'set-upfront-discount':{
+    if (!editor) break;
+    const amt = Math.max(0, Math.round(Number(v) || 0));
+    editor.upfrontDiscount = amt;
+    const inp = $('#upfront-discount-input');
+    if (inp) inp.value = num(amt);
+    const sumBox = $('#quote-summary');
+    if (sumBox) sumBox.innerHTML = editorSummary();
+    syncEditorLivePreview();
+    break;
+  }
   case'prev-quote-type':{
     previewQuoteType = v === '최종견적' ? '최종견적' : '가견적';
     previewQuoteId = null;
@@ -11162,7 +11481,7 @@ case'open-customer-window':{
     break;
   }
   case'pick-quote-customer':{
-    openEditor(Number(id), el.dataset.type || custPickerPresetType || '');
+    openEditor(Number(id), el.dataset.type || custPickerPresetType || '', null, custPickerProgramType || 'standard');
     break;
   }
   case'cust-picker-filter':{
@@ -11436,6 +11755,7 @@ case'publish-quote':{
         marginRate: vs.margin ?? 100,
         marginScope: vs.marginScope || 'material',
         discountAmount: vs.discount || 0,
+        upfrontDiscount: vs.upfrontDiscount || 0,
         supplyCost: vt.supplyCost,
         excelSubtotal: vt.cost,
         sourceFileName: vs.source || '',
@@ -11463,6 +11783,8 @@ case'publish-quote':{
           marginRate: primaryVar.marginRate,
           marginScope: primaryVar.marginScope,
           discountAmount: primaryVar.discountAmount,
+          upfrontDiscount: primaryVar.upfrontDiscount || editor.upfrontDiscount || 0,
+          programType: editor.programType || 'standard',
           supplyCost: primaryVar.supplyCost,
           excelSubtotal: primaryVar.excelSubtotal,
           sourceFileName: primaryVar.sourceFileName,
@@ -11493,11 +11815,12 @@ case'publish-quote':{
         audit(c.id, `${publishedType} v${qData.type_version || qData.version} 발행`);
         save();
         await syncFromServer();
-        if (page !== 'customers') {
-          page = 'customers';
+        const targetPageAfterPublish = (editor.programType === 'greenhome') ? 'greenQuotes' : 'customers';
+        if (page !== targetPageAfterPublish) {
+          page = targetPageAfterPublish;
           render();
         }
-        openPreview(c.id, null, 'quote', qData.quote_type || editor.type, qData.quote_id || null);
+        openPreview(c.id, null, 'quote', qData.quote_type || editor.type, qData.quote_id || null, editor.programType || 'standard');
         toast(`모바일 [${qData.quote_type || editor.type}]이 발행되었습니다! (${varDesc})`);
         break;
       } else {
@@ -11529,13 +11852,16 @@ case'export':{
   break;
 }
 case'delete-selected':{
-  if (page === 'quotes') {
-    if (!selectedQuotes.size) {
-      toast(quoteTab === 'inquiries' ? '삭제할 견적 문의를 먼저 선택해 주세요.' : '삭제할 견적서를 먼저 선택해 주세요.');
+  if (page === 'quotes' || page === 'greenQuotes') {
+    const isGreenPage = page === 'greenQuotes';
+    const curSel = isGreenPage ? selectedGreenQuotes : selectedQuotes;
+    const curTab = isGreenPage ? greenQuoteTab : quoteTab;
+    if (!curSel.size) {
+      toast(curTab === 'inquiries' ? '삭제할 견적 문의를 먼저 선택해 주세요.' : '삭제할 견적서를 먼저 선택해 주세요.');
       break;
     }
-    if (quoteTab === 'inquiries') {
-      const inquiryPids = [...new Set([...selectedQuotes].map((k) => Number(String(k).split(':')[0])).filter((n) => Number.isFinite(n) && n > 0))];
+    if (curTab === 'inquiries') {
+      const inquiryPids = [...new Set([...curSel].map((k) => Number(String(k).split(':')[0])).filter((n) => Number.isFinite(n) && n > 0))];
       if (!inquiryPids.length) {
         toast('삭제할 견적 문의를 먼저 선택해 주세요.');
         break;
@@ -11546,7 +11872,7 @@ case'delete-selected':{
           const res = await apiFetch('/api/quotes/inquiries/bulk-delete', { method: 'POST', body: { projectIds: inquiryPids } });
           const resData = await res.json().catch(() => ({}));
           if (!res.ok) throw new Error(resData.error || '견적 문의 삭제에 실패했습니다.');
-          selectedQuotes.clear();
+          curSel.clear();
           await syncFromServer();
           toast(`선택한 고객 ${inquiryPids.length}명의 견적 문의를 삭제했습니다. (고객·견적 정보는 유지됨)`);
         } catch (err) {
@@ -11555,7 +11881,7 @@ case'delete-selected':{
       })();
       break;
     }
-    const quoteTargets = [...selectedQuotes]
+    const quoteTargets = [...curSel]
       .map((k) => {
         const [pStr, vStr] = String(k).split(':');
         return { projectId: Number(pStr), version: Number(vStr) };
@@ -11571,7 +11897,7 @@ case'delete-selected':{
         const res = await apiFetch('/api/quotes/bulk-delete', { method: 'POST', body: { items: quoteTargets } });
         const resData = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(resData.error || '견적서 삭제에 실패했습니다.');
-        selectedQuotes.clear();
+        curSel.clear();
         await syncFromServer();
         toast(`선택한 견적서 ${quoteTargets.length}건을 삭제했습니다. (고객 정보는 유지됨)`);
       } catch (err) {
@@ -11971,7 +12297,7 @@ case'go-quote-editor':{
       page = 'customers';
       render();
     }
-    openEditor(id, el.dataset.type || '', el.dataset.quoteId ? Number(el.dataset.quoteId) : null);
+    openEditor(id, el.dataset.type || '', el.dataset.quoteId ? Number(el.dataset.quoteId) : null, el.dataset.program || 'standard');
     window.scrollTo(0, 0);
     break;
   }
@@ -13036,6 +13362,12 @@ document.addEventListener('input',e=>{
     if (sumBox) sumBox.innerHTML = editorSummary();
     syncEditorLivePreview();
   }
+  if(e.target.id==='upfront-discount-input'&&editor){
+    editor.upfrontDiscount = Math.max(0, parseNum(e.target.value));
+    const sumBox = $('#quote-summary');
+    if (sumBox) sumBox.innerHTML = editorSummary();
+    syncEditorLivePreview();
+  }
   if(e.target.id==='editor-site-notes'&&editor){
     if (!editor.meta) editor.meta = {};
     editor.meta.site_notes = e.target.value;
@@ -13073,6 +13405,18 @@ document.addEventListener('change',async e=>{const el=e.target,id=el.id;if(el.na
     window.scrollTo(0,keepY);
     return;
   }
+  if(scope==='green-quote-versions'){
+    const {allRows,inquiryRows}=getGreenQuoteRows();
+    const displayRows=expandQuoteListRows(greenQuoteTab==='inquiries'?inquiryRows:allRows, 'greenhome');
+    displayRows.forEach(({c,pq})=>{
+      const key=`${c.id}:${pq?pq.version:0}`;
+      el.checked?selectedGreenQuotes.add(key):selectedGreenQuotes.delete(key);
+    });
+    const keepY=window.scrollY;
+    render();
+    window.scrollTo(0,keepY);
+    return;
+  }
   const cs=visibleCustomers();
   let targetIds=[];
   if(scope==='customers') targetIds=filteredCustomers().map(c=>c.id);
@@ -13090,6 +13434,7 @@ document.addEventListener('change',async e=>{const el=e.target,id=el.id;if(el.na
   return;
 }
 if(el.dataset.selectQuote){const key=String(el.dataset.selectQuote);el.checked?selectedQuotes.add(key):selectedQuotes.delete(key);const keepY=window.scrollY;render();window.scrollTo(0,keepY);return}
+if(el.dataset.selectGreenQuote){const key=String(el.dataset.selectGreenQuote);el.checked?selectedGreenQuotes.add(key):selectedGreenQuotes.delete(key);const keepY=window.scrollY;render();window.scrollTo(0,keepY);return}
 if(el.dataset.select){const n=Number(el.dataset.select);el.checked?selected.add(n):selected.delete(n);const keepY=window.scrollY;render();window.scrollTo(0,keepY);return}if(el.dataset.item!==undefined&&el.dataset.key==='category'&&editor){const idx=Number(el.dataset.item);if(editor.items[idx]){editor.items[idx].category=el.value==='extra'?'extra':'window';const tr=el.closest('tr');if(tr)tr.classList.toggle('is-extra',el.value==='extra');const subBar=$('#editor-subtotals-bar');if(subBar)subBar.innerHTML=editorSubtotalsBarHtml();const sumBox=$('#quote-summary');if(sumBox)sumBox.innerHTML=editorSummary();syncEditorLivePreview();}return}if(id==='role-switch'){
   const targetUser=el.value;
   const activeU=getActiveUser();

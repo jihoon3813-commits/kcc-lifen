@@ -2250,6 +2250,10 @@
 .summary-box {
   position: sticky;
   top: 0;
+  max-height: min(740px, calc(100dvh - 270px));
+  overflow-y: auto;
+  padding-right: 4px;
+  padding-bottom: 16px;
 }
 .summary-supply-box {
   padding: 10px 12px;
@@ -2445,6 +2449,9 @@
   }
   .summary-box {
     position: static;
+    max-height: none;
+    overflow-y: visible;
+    padding-right: 0;
   }
 }
 @media (max-width: 900px) {

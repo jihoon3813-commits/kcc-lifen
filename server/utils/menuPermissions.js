@@ -4,6 +4,7 @@ export const ALL_MENUS = [
   { key: 'customers', label: '고객관리' },
   { key: 'inquiries', label: '문의관리' },
   { key: 'quotes', label: '견적관리' },
+  { key: 'greenQuotes', label: '견적관리(그린홈)' },
   { key: 'contracts', label: '계약관리' },
   { key: 'econtracts', label: '전자계약 관리' },
   { key: 'payments', label: '카드결제' },
@@ -56,13 +57,13 @@ export function getDefaultMenusForRole(roleInput) {
       return [...ALL_MENU_KEYS];
     case 'consultant':
     case 'estimator':
-      return ['customers', 'quotes', 'contracts', 'payments', 'products'];
+      return ['customers', 'quotes', 'greenQuotes', 'contracts', 'payments', 'products'];
     case 'accountant':
       return ['customers', 'contracts', 'payments', 'stats'];
     case 'partner':
       return ['customers', 'products', 'stats'];
     default:
-      return ['customers', 'quotes', 'contracts', 'payments', 'products'];
+      return ['customers', 'quotes', 'greenQuotes', 'contracts', 'payments', 'products'];
   }
 }
 
@@ -89,13 +90,18 @@ export function parseAllowedMenus(raw, role, username = '') {
     }
   }
 
+  if (validSet.has('quotes')) {
+    validSet.add('greenQuotes');
+  }
   if (username === 'admin') {
     validSet.add('settings');
     validSet.add('payments');
     validSet.add('inquiries');
+    validSet.add('greenQuotes');
   } else if (normalizeRoleCode(role) === 'hq_admin') {
     validSet.add('payments');
     validSet.add('inquiries');
+    validSet.add('greenQuotes');
   }
 
   return ALL_MENU_KEYS.filter(k => validSet.has(k));

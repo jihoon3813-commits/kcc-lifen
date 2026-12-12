@@ -83,11 +83,25 @@ router.get('/', requireAuth, checkPartnerAccess, async (req, res) => {
 
     for (const qt of quotes) {
       if (!quotesByProj.has(qt.projectId)) quotesByProj.set(qt.projectId, []);
+      let qtProgramType = 'standard';
+      let qtUpfrontDiscount = 0;
+      if (qt.metaJson) {
+        try {
+          const pm = JSON.parse(qt.metaJson);
+          if (pm?.program_type === 'greenhome') qtProgramType = 'greenhome';
+          qtUpfrontDiscount = Math.max(0, Number(pm?.upfront_discount || pm?.editor_state?.upfrontDiscount || 0));
+        } catch {}
+      }
+      const pagePath = qtProgramType === 'greenhome' ? '/quote-green.html' : '/quote.html';
       quotesByProj.get(qt.projectId).push({
         id: qt.version,
         version: qt.version,
         title: qt.title,
         quoteType: qt.quoteType || '가견적',
+        programType: qtProgramType,
+        upfrontDiscount: qtUpfrontDiscount,
+        supplyCost: qt.supplyCost || 0,
+        totalCost: qt.totalCost || 0,
         originalPrice: qt.originalPrice || qt.totalPrice || 0,
         totalPrice: qt.totalPrice || 0,
         discountAmount: qt.discountAmount || 0,
@@ -97,7 +111,7 @@ router.get('/', requireAuth, checkPartnerAccess, async (req, res) => {
         vat: qt.vat || 0,
         marginRate: qt.marginRate || 100,
         token: qt.accessToken || '',
-        url: qt.accessToken ? `/quote.html?token=${qt.accessToken}` : '',
+        url: qt.accessToken ? `${pagePath}?token=${qt.accessToken}` : '',
         date: formatKstDateSlice(qt.publishedAt || qt.createdAt),
         createdAt: qt.createdAt || '',
         updatedAt: qt.updatedAt || '',

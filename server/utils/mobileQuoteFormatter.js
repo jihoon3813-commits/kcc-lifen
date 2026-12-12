@@ -162,12 +162,90 @@ function inferWindowDetail(item) {
   };
 }
 
-export function buildRentalPlans(cashPrice, discountAmount = 0, originalPrice = 0) {
+function parseProgramConfig(rawMeta, overrideObj = null) {
+  let parsed = rawMeta;
+  if (typeof rawMeta === 'string') {
+    try {
+      parsed = JSON.parse(rawMeta);
+    } catch {
+      parsed = null;
+    }
+  }
+  const metaObj = parsed && typeof parsed === 'object' ? parsed : {};
+  const srcObj = overrideObj && typeof overrideObj === 'object' ? overrideObj : {};
+  const rawType = srcObj.program_type ?? srcObj.programType ?? metaObj.program_type ?? metaObj.programType ?? 'standard';
+  const programType = rawType === 'greenhome' ? 'greenhome' : 'standard';
+  const rawUpfrontDisc = srcObj.upfront_discount ?? srcObj.upfrontDiscount ?? metaObj.upfront_discount ?? metaObj.upfrontDiscount ?? 0;
+  const upfrontDiscount = Math.max(0, Math.round(Number(rawUpfrontDisc) || 0));
+  return { programType, upfrontDiscount };
+}
+
+export function buildRentalPlans(cashPrice, discountAmount = 0, originalPrice = 0, options = {}) {
   const total = Math.max(0, Math.round(Number(cashPrice) || 0));
   const discount = Math.max(0, Math.round(Number(discountAmount) || 0));
   const origTotal = originalPrice > 0 ? Math.round(Number(originalPrice)) : total + discount;
   const splitDeposit = Math.round(total / 2);
   const splitBalance = total - splitDeposit;
+  const programType = options?.programType === 'greenhome' ? 'greenhome' : 'standard';
+  const upfrontDiscount = Math.max(0, Math.round(Number(options?.upfrontDiscount) || 0));
+
+  if (programType === 'greenhome') {
+    const buildGreenPlan = (key, baseMonthly, discountedMonthly, threshold, heading) => {
+      const originalUpfront = Math.max(0, origTotal - threshold);
+      const finalUpfront = Math.max(0, originalUpfront - upfrontDiscount);
+      const appliedUpfrontDiscount = Math.max(0, originalUpfront - finalUpfront);
+      const cardMaxDiscount = 25000;
+      const cardEffectiveMonthly = Math.max(0, discountedMonthly - cardMaxDiscount);
+      return {
+        key,
+        programType: 'greenhome',
+        tag: `월 ${discountedMonthly.toLocaleString('ko-KR')}원`,
+        heading,
+        mainLabel: '월 납부금 (10% 지원)',
+        baseMonthly,
+        mainAmount: discountedMonthly,
+        cardMaxDiscount,
+        cardEffectiveMonthly,
+        originalUpfront,
+        upfrontDiscount: appliedUpfrontDiscount,
+        upfront: finalUpfront,
+        months: 60,
+        total: finalUpfront + discountedMonthly * 60,
+        name: `그린홈 60 · 월 ${discountedMonthly.toLocaleString('ko-KR')}원 플랜`,
+        detail: `선납금 ${finalUpfront.toLocaleString('ko-KR')}원 + 월 ${discountedMonthly.toLocaleString('ko-KR')}원 (60개월 분납)`,
+        button: `그린홈 60 (월 ${discountedMonthly.toLocaleString('ko-KR')}원) 상담하기`
+      };
+    };
+
+    const g111 = buildGreenPlan('plan111', 122000, 111000, 5000000, '월 부담을 최소화하고 싶다면');
+    const g222 = buildGreenPlan('plan222', 244000, 222000, 10000000, '초기비용과 월납부의 균형을 원한다면');
+    const g333 = buildGreenPlan('plan333', 366000, 333000, 15000000, '처음 내는 목돈을 최소화하고 싶다면');
+
+    return {
+      cash: {
+        key: 'cash',
+        tag: discount > 0 ? '일시불 특별할인' : '일시불',
+        heading: '총 납부금액을 줄이고 싶다면',
+        mainLabel: discount > 0 ? '일시불 할인 적용가' : '일시불 예상 금액',
+        mainAmount: total,
+        originalAmount: origTotal,
+        discountAmount: discount,
+        deposit: splitDeposit,
+        balance: splitBalance,
+        total: total,
+        name: discount > 0 ? '일시불 할인 결제' : '일시불 결제',
+        detail: discount > 0
+          ? `정상가 ${origTotal.toLocaleString('ko-KR')}원 → ${discount.toLocaleString('ko-KR')}원 할인 · 선금 50% / 잔금 50%`
+          : `총 ${total.toLocaleString('ko-KR')}원 · 선금 50% / 잔금 50%`,
+        button: '일시불 결제 상담하기'
+      },
+      plan111: g111,
+      plan222: g222,
+      plan333: g333,
+      lowmonthly: { ...g111, key: 'lowmonthly' },
+      lowupfront: { ...g222, key: 'lowupfront' }
+    };
+  }
 
   // -------------------------------------------------------------
   // [렌탈금액 산정기준] (할인된 일시불 금액 기준)
@@ -273,13 +351,14 @@ export function buildRentalPlans(cashPrice, discountAmount = 0, originalPrice = 
   };
 }
 
-function buildSafeItemsAndTotals(quoteLike, rawItems = []) {
+function buildSafeItemsAndTotals(quoteLike, rawItems = [], programCfg = null) {
   const cashPrice = Number(quoteLike.total_price ?? quoteLike.totalPrice) || 0;
   const discountAmount = Math.max(0, Number(quoteLike.discount_amount ?? quoteLike.discountAmount) || 0);
   const rawOrig = Number(quoteLike.original_price ?? quoteLike.originalPrice) || 0;
   const originalPrice = rawOrig > 0 ? rawOrig : cashPrice + discountAmount;
   const splitDeposit = Math.round(cashPrice / 2);
   const splitBalance = cashPrice - splitDeposit;
+  const resolvedProg = programCfg || parseProgramConfig(quoteLike.meta_json || quoteLike.meta, quoteLike);
 
   let calcMaterialSub = 0;
   let calcExtraSub = 0;
@@ -340,7 +419,9 @@ function buildSafeItemsAndTotals(quoteLike, rawItems = []) {
     salePrice,
     vat,
     safeItems,
-    plans: buildRentalPlans(cashPrice, discountAmount, originalPrice)
+    programType: resolvedProg.programType,
+    upfrontDiscount: resolvedProg.upfrontDiscount,
+    plans: buildRentalPlans(cashPrice, discountAmount, originalPrice, resolvedProg)
   };
 }
 
@@ -361,18 +442,25 @@ function parseRawQuoteVariants(rawMeta) {
 }
 
 export function formatCustomerSafeQuote(quote, rawItems = []) {
-  const main = buildSafeItemsAndTotals(quote, rawItems);
+  const rootProg = parseProgramConfig(quote.meta_json || quote.meta, quote);
+  const main = buildSafeItemsAndTotals(quote, rawItems, rootProg);
   const safeMeta = sanitizeCustomerMeta(quote.meta_json || quote.meta);
   const rawVariants = parseRawQuoteVariants(quote.meta_json || quote.meta);
 
   const safeVariants = rawVariants.map(v => {
     const vKey = v.key === 'value' ? 'value' : (v.key === 'partial' ? 'partial' : 'villaz');
-    const vCalc = buildSafeItemsAndTotals(v, v.items || []);
+    const vProg = parseProgramConfig(v.meta || quote.meta_json || quote.meta, {
+      program_type: rootProg.programType,
+      upfront_discount: v.upfrontDiscount ?? v.upfront_discount ?? rootProg.upfrontDiscount
+    });
+    const vCalc = buildSafeItemsAndTotals(v, v.items || [], vProg);
     return {
       key: vKey,
       label: v.label || (vKey === 'value' ? '가성비 견적' : (vKey === 'partial' ? '부분견적' : '빌라즈 견적')),
       sub_label: v.subLabel || v.sub_label || (vKey === 'value' ? '합리적인 창호' : (vKey === 'partial' ? '부분 시공' : '프리미엄 창호')),
       title: v.title || quote.title || '맞춤 창호 견적서',
+      program_type: vCalc.programType,
+      upfront_discount: vCalc.upfrontDiscount,
       material_subtotal: vCalc.materialSubtotal,
       extra_subtotal: vCalc.extraSubtotal,
       sale_price: vCalc.salePrice,
@@ -395,6 +483,8 @@ export function formatCustomerSafeQuote(quote, rawItems = []) {
     version: quote.version || 1,
     title: quote.title || '맞춤 창호 견적서',
     quote_type: quote.quote_type || '가견적',
+    program_type: main.programType,
+    upfront_discount: main.upfrontDiscount,
     access_token: quote.access_token || '',
     customer_name: quote.customer_name || '고객',
     customer_phone: maskPhone(quote.customer_phone || ''),

@@ -47,6 +47,7 @@ function normalizeSingleVariantCalc(rawVar, fallbackTitle = '') {
   const mRate = Number(rawVar.marginRate ?? 100);
   const mScope = rawVar.marginScope === 'all' ? 'all' : 'material';
   const sDiscount = Math.max(0, Math.round(Number(rawVar.discountAmount) || 0));
+  const sUpfrontDiscount = Math.max(0, Math.round(Number(rawVar.upfrontDiscount ?? rawVar.upfront_discount ?? 0) || 0));
   const pMeta = rawVar.meta && typeof rawVar.meta === 'object' ? rawVar.meta : null;
   const rSupply = Math.max(0, Math.round(Number(rawVar.supplyCost || pMeta?.excel_grand_total || 0) || 0));
   const rExcelSub = Math.max(0, Math.round(Number(rawVar.excelSubtotal || pMeta?.excel_subtotal || 0) || 0));
@@ -74,6 +75,7 @@ function normalizeSingleVariantCalc(rawVar, fallbackTitle = '') {
     marginScope: mScope,
     marginRate: calc.margin_rate,
     discountAmount: calc.discount_amount,
+    upfrontDiscount: sUpfrontDiscount,
     supplyCost: calc.supply_cost,
     totalCost: calc.total_cost,
     materialSubtotal: calc.material_subtotal,
@@ -110,6 +112,8 @@ export async function createQuoteInConvex(convexClient, api, { body, user, partn
     marginRate = 100.0,
     marginScope = 'material',
     discountAmount = 0,
+    upfrontDiscount = 0,
+    programType = 'standard',
     supplyCost = 0,
     excelSubtotal = 0,
     sourceFileName = '',
@@ -155,6 +159,8 @@ export async function createQuoteInConvex(convexClient, api, { body, user, partn
   let primaryMarginScope = marginScope === 'all' ? 'all' : 'material';
   let primaryMarginRate = Number(marginRate ?? 100);
   let safeDiscount = Math.max(0, Math.round(Number(discountAmount) || 0));
+  const resolvedProgramType = programType === 'greenhome' ? 'greenhome' : 'standard';
+  let safeUpfrontDiscount = Math.max(0, Math.round(Number(upfrontDiscount) || 0));
   let parsedMeta = meta && typeof meta === 'object' ? meta : null;
 
   if (validVariants.length > 0) {
@@ -164,6 +170,7 @@ export async function createQuoteInConvex(convexClient, api, { body, user, partn
     primaryMarginScope = primaryVar.marginScope;
     primaryMarginRate = primaryVar.marginRate;
     safeDiscount = primaryVar.discountAmount;
+    safeUpfrontDiscount = primaryVar.upfrontDiscount || safeUpfrontDiscount;
     parsedMeta = primaryVar.meta || parsedMeta;
   } else {
     const resolvedSupplyCost = Math.max(0, Math.round(Number(supplyCost || parsedMeta?.excel_grand_total || 0) || 0));
@@ -185,10 +192,14 @@ export async function createQuoteInConvex(convexClient, api, { body, user, partn
 
   const enrichedMeta = {
     ...cleanTopMeta,
+    program_type: resolvedProgramType,
+    upfront_discount: safeUpfrontDiscount,
     editor_state: {
+      programType: resolvedProgramType,
       marginScope: primaryMarginScope,
       marginRate: primaryMarginRate,
       discountAmount: safeDiscount,
+      upfrontDiscount: safeUpfrontDiscount,
       supplyCost: calculated.supply_cost,
       excelSubtotal: calculated.total_cost,
       sourceFileName: primarySourceFile || (parsedMeta?.editor_state?.sourceFileName || ''),
@@ -403,18 +414,33 @@ export async function getProjectQuotePreviewFromConvex(
     typeVersionMap.set(Number(q.version), next);
   }
 
-  const availableQuotes = allQuotes.map((q) => ({
-    id: q.version,
-    version: q.version,
-    type_version: typeVersionMap.get(Number(q.version)) || 1,
-    title: q.title,
-    quote_type: q.quoteType || '가견적',
-    total_price: q.totalPrice,
-    discount_amount: q.discountAmount || 0,
-    access_token: q.accessToken || '',
-    public_url: q.accessToken ? `/quote.html?token=${q.accessToken}` : '',
-    published_at: String(q.publishedAt || q.createdAt || '').slice(0, 10),
-  }));
+  const getQuoteProgramType = (qObj) => {
+    if (!qObj?.metaJson) return 'standard';
+    try {
+      const pm = JSON.parse(qObj.metaJson);
+      return pm?.program_type === 'greenhome' ? 'greenhome' : 'standard';
+    } catch {
+      return 'standard';
+    }
+  };
+  const getQuotePublicPage = (qObj) => (getQuoteProgramType(qObj) === 'greenhome' ? '/quote-green.html' : '/quote.html');
+
+  const availableQuotes = allQuotes.map((q) => {
+    const pagePath = getQuotePublicPage(q);
+    return {
+      id: q.version,
+      version: q.version,
+      type_version: typeVersionMap.get(Number(q.version)) || 1,
+      title: q.title,
+      quote_type: q.quoteType || '가견적',
+      program_type: getQuoteProgramType(q),
+      total_price: q.totalPrice,
+      discount_amount: q.discountAmount || 0,
+      access_token: q.accessToken || '',
+      public_url: q.accessToken ? `${pagePath}?token=${q.accessToken}` : '',
+      published_at: String(q.publishedAt || q.createdAt || '').slice(0, 10),
+    };
+  });
 
   const roughQuoteMeta = availableQuotes.find((q) => q.quote_type === '가견적') || null;
   const finalQuoteMeta = availableQuotes.find((q) => q.quote_type === '최종견적') || null;
@@ -528,7 +554,7 @@ export async function getProjectQuotePreviewFromConvex(
       rough_quote_url: data.project.roughQuoteUrl || (roughQuoteMeta ? roughQuoteMeta.public_url : ''),
       final_quote_url: data.project.finalQuoteUrl || (finalQuoteMeta ? finalQuoteMeta.public_url : ''),
       access_token: quote.accessToken || '',
-      public_url: quote.accessToken ? `/quote.html?token=${quote.accessToken}` : '',
+      public_url: quote.accessToken ? `${getQuotePublicPage(quote)}?token=${quote.accessToken}` : '',
       customer_phone_raw: data.project.customerPhone || '',
       views_count: viewsCount,
       dispatches,
@@ -585,7 +611,14 @@ export async function sendProjectQuoteViaConvex(
 
   const targetName = String(recipientName || data.project.customerName || '고객').trim();
   const resolvedOrigin = origin || baseOrigin;
-  const quoteUrl = `${resolvedOrigin}/quote.html`;
+  let quotePagePath = '/quote.html';
+  if (quote.metaJson) {
+    try {
+      const pm = JSON.parse(quote.metaJson);
+      if (pm?.program_type === 'greenhome') quotePagePath = '/quote-green.html';
+    } catch {}
+  }
+  const quoteUrl = `${resolvedOrigin}${quotePagePath}`;
   const safeQuoteType = quote.quoteType || '가견적';
   const isFinalQuote = safeQuoteType === '최종견적';
   const rawTemplate = isFinalQuote
