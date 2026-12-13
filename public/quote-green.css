@@ -1,6 +1,10 @@
 /* GreenHome 60 Mobile Quote Extensions */
+.quote-wrap {
+  padding-top: 12px;
+}
+
 .gh-ended-notice {
-  margin: 14px 0 18px;
+  margin: 0 0 18px;
   padding: 15px 16px;
   border-radius: 14px;
   background: linear-gradient(135deg, #fff7ed 0%, #fef2f2 100%);
@@ -148,16 +152,33 @@
   margin-left: 4px;
 }
 
+.payment-list {
+  gap: 18px;
+}
+
+.rental-option .pay-card {
+  padding-bottom: 18px;
+}
+
+.gh-plan-name {
+  font-size: 14px;
+  font-weight: 800;
+  color: #0f172a;
+  letter-spacing: -0.02em;
+}
+
 .pay-card .pay-heading {
-  gap: 6px;
+  gap: 7px;
 }
 
 .pay-card .pay-heading > span:nth-child(2) {
   font-size: 12.5px;
   letter-spacing: -0.02em;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  line-height: 1.35;
+  white-space: normal;
+  word-break: keep-all;
+  min-width: 0;
+  flex: 1;
 }
 
 .pay-card .pay-tag {
@@ -183,17 +204,24 @@
 }
 
 .pay-card .pay-discount-banner {
-  gap: 6px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
   font-size: 11px;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 .pay-card .pay-discount-banner > span,
 .pay-card .pay-discount-banner > b {
-  white-space: nowrap;
+  white-space: normal;
+  word-break: keep-all;
 }
 
 .gh-card-promo-row {
-  margin: 10px 0 2px;
+  margin: 10px 0 0;
   padding: 8px 11px;
   border-radius: 8px;
   background: #eff6ff;
@@ -208,9 +236,9 @@
 }
 
 .gh-card-promo-row span {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
+  word-break: keep-all;
+  min-width: 0;
 }
 
 .gh-card-promo-row b {
@@ -241,10 +269,104 @@
   font-size: 13px;
 }
 
+.gh-pay-main {
+  align-items: flex-end !important;
+  gap: 10px;
+}
+
+.gh-pay-label {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.gh-pay-title {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #1e293b;
+  white-space: nowrap;
+}
+
+.gh-period-sub {
+  font-size: 11px;
+  color: #64748b;
+  font-weight: 500;
+}
+
+.gh-monthly-price {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+  flex-shrink: 0;
+}
+
+.gh-monthly-now {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 3px;
+}
+
+.gh-mo-unit {
+  font-size: 15px;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.gh-mo-times {
+  font-size: 13px;
+  font-weight: 700;
+  color: #475569;
+  margin-left: 2px;
+  white-space: nowrap;
+}
+
+.gh-upfront-box {
+  margin: 10px 0 0;
+  padding: 9px 11px;
+  border-radius: 9px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.gh-upfront-main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: #334155;
+}
+
+.gh-upfront-main span {
+  font-weight: 600;
+}
+
+.gh-upfront-main small {
+  font-size: 10.5px;
+  color: #64748b;
+  font-weight: 500;
+}
+
+.gh-upfront-main b {
+  font-size: 14px;
+  font-weight: 800;
+  color: #0f172a;
+  font-variant-numeric: tabular-nums;
+}
+
 .gh-upfront-disc-row {
-  margin: 8px 0 0;
-  padding: 7px 11px;
-  border-radius: 8px;
+  margin: 0;
+  padding: 6px 9px;
+  border-radius: 6px;
   background: #f0fdf4;
   border: 1px solid #bbf7d0;
   display: flex;
@@ -255,6 +377,10 @@
   font-size: 11px;
   line-height: 1.35;
   color: #166534;
+}
+
+.gh-upfront-disc-row[hidden] {
+  display: none;
 }
 
 .gh-upfront-disc-row .gh-uf-label {

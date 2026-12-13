@@ -235,7 +235,7 @@
  <div id="rental-active-banner" class="rental-active-banner" hidden></div>
  <div class="payment-list" role="radiogroup" aria-label="결제 방법 선택">
   <button class="pay-card selected" type="button" role="radio" aria-checked="true" data-plan="cash">
-   <div class="pay-heading"><span class="radio-mark"></span><span>총 납부금액을 줄이고 싶다면</span><span class="pay-tag" id="cash-pay-tag">일시불</span></div>
+   <div class="pay-heading"><span class="radio-mark"></span><span class="gh-plan-name">일시불 결제</span><span class="pay-tag" id="cash-pay-tag">일시불</span></div>
    <div class="pay-main"><span id="cash-main-label">할인 적용 금액</span><strong id="cash-main-amount">0<small>원</small></strong></div>
    <div class="pay-discount-banner" id="cash-discount-banner" hidden>
      <span>절삭 기준 총액 <del id="cash-orig-amount">0원</del></span>
@@ -248,19 +248,29 @@
   <!-- 그린홈 60 플랜 1: 기본 122,000원 -> 10% 지원 월 111,000원 -->
   <div class="rental-option">
    <button class="pay-card" type="button" role="radio" aria-checked="false" data-plan="plan111">
-    <div class="pay-heading"><span class="radio-mark"></span><span>월 부담을 최소화하고 싶다면</span><span class="pay-tag">그린홈 60 · 111플랜</span></div>
-    <div class="pay-main">
-      <span>월 납부금 <span class="gh-support-pill">10% 지원</span></span>
-      <div><del class="gh-base-del" id="p111-base-monthly">월 122,000원</del><strong id="p111-monthly">111,000<small>원</small></strong></div>
-    </div>
-    <div class="pay-facts"><span>선납금 <b id="p111-upfront">0원</b></span><span>분납기간 <b>60개월</b></span></div>
-    <div class="gh-upfront-disc-row" id="p111-upfront-disc-row" hidden>
-      <span class="gh-uf-label">선납금 특별할인 <em id="p111-upfront-disc">-0원</em></span>
-      <span class="gh-uf-values"><del id="p111-orig-upfront">0원</del> → <b id="p111-final-upfront">0원</b></span>
+    <div class="pay-heading"><span class="radio-mark"></span><span class="gh-plan-name">그린홈 60 · 111플랜</span></div>
+    <div class="pay-main gh-pay-main">
+      <div class="gh-pay-label">
+        <span class="gh-pay-title">월 렌탈료 <span class="gh-support-pill">10% 지원</span></span>
+      </div>
+      <div class="gh-monthly-price">
+        <del class="gh-base-del" id="p111-base-monthly">월 122,000원</del>
+        <div class="gh-monthly-now"><span class="gh-mo-unit">월</span><strong id="p111-monthly">111,000<small>원</small></strong><span class="gh-mo-times">× 60회</span></div>
+      </div>
     </div>
     <div class="gh-card-promo-row">
       <span>제휴카드 최대 -25,000원 청구할인 시</span>
       <b id="p111-card-monthly">월 86,000원</b>
+    </div>
+    <div class="gh-upfront-box">
+      <div class="gh-upfront-main">
+        <span>초기 선납금 <small>(최초 1회)</small></span>
+        <b id="p111-upfront">0원</b>
+      </div>
+      <div class="gh-upfront-disc-row" id="p111-upfront-disc-row" hidden>
+        <span class="gh-uf-label">선납금 특별할인 <em id="p111-upfront-disc">-0원</em></span>
+        <span class="gh-uf-values">기존 <del id="p111-orig-upfront">0원</del></span>
+      </div>
     </div>
    </button>
    <div class="rental-actions" data-plan-actions="plan111" hidden>
@@ -272,19 +282,29 @@
   <!-- 그린홈 60 플랜 2: 기본 244,000원 -> 10% 지원 월 222,000원 -->
   <div class="rental-option">
    <button class="pay-card" type="button" role="radio" aria-checked="false" data-plan="plan222">
-    <div class="pay-heading"><span class="radio-mark"></span><span>초기비용과 월납부의 균형을 원한다면</span><span class="pay-tag">그린홈 60 · 222플랜</span></div>
-    <div class="pay-main">
-      <span>월 납부금 <span class="gh-support-pill">10% 지원</span></span>
-      <div><del class="gh-base-del" id="p222-base-monthly">월 244,000원</del><strong id="p222-monthly">222,000<small>원</small></strong></div>
-    </div>
-    <div class="pay-facts"><span>선납금 <b id="p222-upfront">0원</b></span><span>분납기간 <b>60개월</b></span></div>
-    <div class="gh-upfront-disc-row" id="p222-upfront-disc-row" hidden>
-      <span class="gh-uf-label">선납금 특별할인 <em id="p222-upfront-disc">-0원</em></span>
-      <span class="gh-uf-values"><del id="p222-orig-upfront">0원</del> → <b id="p222-final-upfront">0원</b></span>
+    <div class="pay-heading"><span class="radio-mark"></span><span class="gh-plan-name">그린홈 60 · 222플랜</span></div>
+    <div class="pay-main gh-pay-main">
+      <div class="gh-pay-label">
+        <span class="gh-pay-title">월 렌탈료 <span class="gh-support-pill">10% 지원</span></span>
+      </div>
+      <div class="gh-monthly-price">
+        <del class="gh-base-del" id="p222-base-monthly">월 244,000원</del>
+        <div class="gh-monthly-now"><span class="gh-mo-unit">월</span><strong id="p222-monthly">222,000<small>원</small></strong><span class="gh-mo-times">× 60회</span></div>
+      </div>
     </div>
     <div class="gh-card-promo-row">
       <span>제휴카드 최대 -25,000원 청구할인 시</span>
       <b id="p222-card-monthly">월 197,000원</b>
+    </div>
+    <div class="gh-upfront-box">
+      <div class="gh-upfront-main">
+        <span>초기 선납금 <small>(최초 1회)</small></span>
+        <b id="p222-upfront">0원</b>
+      </div>
+      <div class="gh-upfront-disc-row" id="p222-upfront-disc-row" hidden>
+        <span class="gh-uf-label">선납금 특별할인 <em id="p222-upfront-disc">-0원</em></span>
+        <span class="gh-uf-values">기존 <del id="p222-orig-upfront">0원</del></span>
+      </div>
     </div>
    </button>
    <div class="rental-actions" data-plan-actions="plan222" hidden>
@@ -296,19 +316,29 @@
   <!-- 그린홈 60 플랜 3: 기본 366,000원 -> 10% 지원 월 333,000원 -->
   <div class="rental-option">
    <button class="pay-card" type="button" role="radio" aria-checked="false" data-plan="plan333">
-    <div class="pay-heading"><span class="radio-mark"></span><span>처음 내는 목돈을 최소화하고 싶다면</span><span class="pay-tag">그린홈 60 · 333플랜</span></div>
-    <div class="pay-main">
-      <span>월 납부금 <span class="gh-support-pill">10% 지원</span></span>
-      <div><del class="gh-base-del" id="p333-base-monthly">월 366,000원</del><strong id="p333-monthly">333,000<small>원</small></strong></div>
-    </div>
-    <div class="pay-facts"><span>선납금 <b id="p333-upfront">0원</b></span><span>분납기간 <b>60개월</b></span></div>
-    <div class="gh-upfront-disc-row" id="p333-upfront-disc-row" hidden>
-      <span class="gh-uf-label">선납금 특별할인 <em id="p333-upfront-disc">-0원</em></span>
-      <span class="gh-uf-values"><del id="p333-orig-upfront">0원</del> → <b id="p333-final-upfront">0원</b></span>
+    <div class="pay-heading"><span class="radio-mark"></span><span class="gh-plan-name">그린홈 60 · 333플랜</span></div>
+    <div class="pay-main gh-pay-main">
+      <div class="gh-pay-label">
+        <span class="gh-pay-title">월 렌탈료 <span class="gh-support-pill">10% 지원</span></span>
+      </div>
+      <div class="gh-monthly-price">
+        <del class="gh-base-del" id="p333-base-monthly">월 366,000원</del>
+        <div class="gh-monthly-now"><span class="gh-mo-unit">월</span><strong id="p333-monthly">333,000<small>원</small></strong><span class="gh-mo-times">× 60회</span></div>
+      </div>
     </div>
     <div class="gh-card-promo-row">
       <span>제휴카드 최대 -25,000원 청구할인 시</span>
       <b id="p333-card-monthly">월 308,000원</b>
+    </div>
+    <div class="gh-upfront-box">
+      <div class="gh-upfront-main">
+        <span>초기 선납금 <small>(최초 1회)</small></span>
+        <b id="p333-upfront">0원</b>
+      </div>
+      <div class="gh-upfront-disc-row" id="p333-upfront-disc-row" hidden>
+        <span class="gh-uf-label">선납금 특별할인 <em id="p333-upfront-disc">-0원</em></span>
+        <span class="gh-uf-values">기존 <del id="p333-orig-upfront">0원</del></span>
+      </div>
     </div>
    </button>
    <div class="rental-actions" data-plan-actions="plan333" hidden>

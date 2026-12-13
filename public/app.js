@@ -1479,13 +1479,16 @@ function quoteLinkSideRow(label, url, editAction, id, canEditLink = true) {
 
 function mobileQuoteSideRow(label, qType, qMeta, id) {
   if (qMeta) {
-    return '<div style="display:flex;gap:5px">' +
-      '<button class="btn soft sm" type="button" data-action="open-customer-window" data-id="' + id + '" data-type="' + esc(qType) + '"' + (qMeta.id ? ' data-quote-id="' + qMeta.id + '"' : '') + ' style="flex:1">' + icon('external') + '모바일 ' + label + ' 바로가기</button>' +
-      '<button class="btn sm" type="button" data-action="preview" data-id="' + id + '" data-type="' + esc(qType) + '" title="모바일 ' + label + ' 미리보기" style="padding:6px 9px">' + icon('eye') + '</button>' +
+    const isGreen = qMeta.programType === 'greenhome' || qMeta.program_type === 'greenhome';
+    const displayLabel = isGreen ? `${label}(G)` : label;
+    const qIdAttr = qMeta.id ? ' data-quote-id="' + qMeta.id + '"' : '';
+    return '<div style="display:flex;align-items:center;gap:4px;width:100%;min-width:0">' +
+      '<button class="btn soft sm" type="button" data-action="open-customer-window" data-id="' + id + '" data-type="' + esc(qType) + '"' + qIdAttr + ' style="flex:1;min-width:0;gap:4px;padding:6px 5px;font-size:10.5px;letter-spacing:-0.4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + icon('external', 'sm') + '모바일 ' + displayLabel + ' 바로가기</button>' +
+      '<button class="btn sm" type="button" data-action="preview" data-id="' + id + '" data-type="' + esc(qType) + '"' + qIdAttr + ' title="모바일 ' + displayLabel + ' 미리보기" style="flex-shrink:0;padding:6px 7px">' + icon('eye', 'sm') + '</button>' +
     '</div>';
   }
-  return '<div style="display:flex;align-items:center;gap:5px">' +
-    '<span class="btn sm" style="flex:1;opacity:0.5;cursor:default;pointer-events:none;background:#f8fafc;color:#94a3b8;border-color:#e2e8f0">모바일 ' + label + ' 미발행</span>' +
+  return '<div style="display:flex;align-items:center;gap:4px;width:100%;min-width:0">' +
+    '<span class="btn sm" style="flex:1;min-width:0;padding:6px 5px;font-size:10.5px;letter-spacing:-0.4px;opacity:0.5;cursor:default;pointer-events:none;background:#f8fafc;color:#94a3b8;border-color:#e2e8f0">모바일 ' + label + ' 미발행</span>' +
   '</div>';
 }
 
@@ -2390,23 +2393,28 @@ function renderCustomerRowQuoteChips(c) {
     const chips = visible.map(pq => {
       const t = pq.quoteType || '가견적';
       const v = displayQuoteVer(pq, list);
+      const isGreen = pq.programType === 'greenhome' || pq.program_type === 'greenhome';
+      const gTag = isGreen ? '(G)' : '';
       const isFinal = t === '최종견적';
       const isLatest = (Number(pq.version) || 0) === latestByType[t];
       const style = isFinal
         ? (isLatest ? 'background:#eef8f4;border-color:#a8dac6;color:#1f6853' : 'background:#f8fafc;border-color:#cbd5e1;color:#475569')
         : (isLatest ? '' : 'background:#f8fafc;border-color:#cbd5e1;color:#475569');
-      return `<button class="link-chip"${style ? ` style="${style}"` : ''} data-action="preview" data-id="${c.id}" data-type="${esc(t)}" data-quote-id="${pq.id}">${esc(t)} v${v} ↗</button>`;
+      return `<button class="link-chip"${style ? ` style="${style}"` : ''} data-action="preview" data-id="${c.id}" data-type="${esc(t)}" data-quote-id="${pq.id}">${esc(t)}${gTag} v${v} ↗</button>`;
     }).join('');
     const more = list.length > 4 ? `<button class="link-chip" data-action="customer" data-id="${c.id}">+${list.length - 4}건</button>` : '';
     return chips + more;
   }
   if (c.roughQuote && c.finalQuote) {
-    return `<button class="link-chip" data-action="preview" data-id="${c.id}" data-type="가견적" data-quote-id="${c.roughQuote.id}">가견적 ↗</button><button class="link-chip" style="background:#eef8f4;border-color:#a8dac6;color:#1f6853" data-action="preview" data-id="${c.id}" data-type="최종견적" data-quote-id="${c.finalQuote.id}">최종견적 ↗</button>`;
+    const rgTag = (c.roughQuote.programType === 'greenhome' || c.roughQuote.program_type === 'greenhome') ? '(G)' : '';
+    const fgTag = (c.finalQuote.programType === 'greenhome' || c.finalQuote.program_type === 'greenhome') ? '(G)' : '';
+    return `<button class="link-chip" data-action="preview" data-id="${c.id}" data-type="가견적" data-quote-id="${c.roughQuote.id}">가견적${rgTag} ↗</button><button class="link-chip" style="background:#eef8f4;border-color:#a8dac6;color:#1f6853" data-action="preview" data-id="${c.id}" data-type="최종견적" data-quote-id="${c.finalQuote.id}">최종견적${fgTag} ↗</button>`;
   }
   const singleQ = list[0] || c.finalQuote || c.roughQuote;
   const qType = singleQ?.quoteType || c.quoteType || '가견적';
+  const gTag = (singleQ?.programType === 'greenhome' || singleQ?.program_type === 'greenhome') ? '(G)' : '';
   const qIdAttr = singleQ?.id ? ` data-quote-id="${singleQ.id}"` : '';
-  return `<button class="link-chip" data-action="preview" data-id="${c.id}" data-type="${esc(qType)}"${qIdAttr}>${esc(qType)} ↗</button>`;
+  return `<button class="link-chip" data-action="preview" data-id="${c.id}" data-type="${esc(qType)}"${qIdAttr}>${esc(qType)}${gTag} ↗</button>`;
 }
 function customerRows(){const list=filteredCustomers();return list.length?list.map(c=>{const ll=findCustomerLandingLink(c);const ch=getCustomerChannel(c);const camp=c.adCampaign||ll?.name||'';const act=getCustomerActivityState(c);const stripCls=act.kind==='updated'?' is-updated-24h':(act.kind==='new'?' is-new-24h':'');const inqList=Array.isArray(c.quoteInquiries)?c.quoteInquiries:[];const latestInq=inqList[0]||null;const inqLineHtml=latestInq?`<div class="line"><span class="tag" style="background:#fff7ed;color:#c2410c;border-color:#fdba74">견적문의</span><div><p>${esc((latestInq.topics||[]).join(', ')||'견적 상담')}${latestInq.memo?` · "${esc(latestInq.memo)}"`:''}</p><small>${esc(latestInq.createdAtText||'')} · 희망시간: ${esc(latestInq.preferredTime||'상관없음')}</small></div></div>`:'';return `<article class="customer-row${stripCls}" data-action="customer" data-id="${c.id}" tabindex="0" aria-label="${esc(c.name)} 고객 상세"><input type="checkbox" data-select="${c.id}" ${selected.has(c.id)?'checked':''} aria-label="${c.name} 선택"><div><div class="row-top">${badge(c.status)}${badge(c.product,c.product==='주방'?'purple':c.product==='욕실'?'green':'')}${c.label!=='일반'?badge(c.label,c.label==='긴급'?'red':c.label==='완료'?'green':'orange'):''}${inqList.length?`<span class="quote-inquiry-toggle" style="padding:2px 8px;font-size:11px;pointer-events:none">문의 ${inqList.length}건</span>`:''}<span class="row-code">No. ${c.id}</span><span class="row-code">${c.date.slice(5).replace('-','.')}</span></div><div class="name-line"><b>${esc(c.name)}</b><span>${esc(c.phone)}</span></div><div class="row-address">${icon('pin')}${esc(c.address)}</div><div class="row-meta"><span class="ch-pill ${channelTone(ch)}">${esc(ch)}</span>${camp?`<span style="color:#94a3b8;font-size:11px;font-weight:700">&gt;</span><span class="ch-campaign-label" title="유입 광고 캠페인/링크명">${esc(camp)}</span>`:''}<span>· ${esc(c.partner)}</span>${c.measure?`<span class="badge purple" style="font-size:11px;padding:2px 7px" title="실측일: ${esc(c.measure)}">실측 ${esc(c.measure.length>=10?c.measure.slice(5).replace('-','.'):c.measure)}</span>`:''}${c.build?`<span class="badge green" style="font-size:11px;padding:2px 7px" title="시공일: ${esc(c.build)}">시공 ${esc(c.build.length>=10?c.build.slice(5).replace('-','.'):c.build)}</span>`:''}</div></div><div class="row-activity">${inqLineHtml}<div class="line"><span class="tag">상담</span><div><p>${c.note?esc(c.note):'<span style="color:var(--muted)">등록된 상담 이력이 없습니다.</span>'}</p><small>${esc(c.noteMeta?.date||formatShortKstClient(c.createdAt)||(c.date?c.date.slice(5).replace('-','.'):''))} · ${esc(c.noteMeta?.by||c.owner)}</small></div></div><div class="line feedback"><span class="tag feedback">피드백</span><p>${c.feedback?esc(c.feedback):'<span style="color:var(--muted)">등록된 피드백이 없습니다.</span>'}</p></div></div><div class="row-end"><div class="row-owner"><span class="mini-avatar">${c.owner==='미배정'?'–':esc(c.owner.slice(-2))}</span>${esc(c.owner)}</div><div class="row-links">${renderCustomerRowQuoteChips(c)}${c.quote?`<button class="link-chip" style="background:#fffbeb;border-color:#f2d675;color:#855a00" data-action="send-quote" data-id="${c.id}">문자·카톡</button>`:''}<button class="link-chip" data-action="customer" data-id="${c.id}">상세보기</button></div><div class="row-bottom">${c.quote?(c.viewed?'● 고객 열람 완료':'○ 아직 열람하지 않음')+(c.dispatchCount?` · 발송 ${c.dispatchCount}회`:''):'견적 발행 전'}</div></div></article>`}).join(''):`<div class="empty">${icon('search')}<strong>조건에 맞는 고객이 없습니다.</strong>검색어나 필터를 변경해 주세요.</div>`}
 function normalizePhoneDigitsClient(raw) {
@@ -8813,6 +8821,8 @@ function createEmptyVariantState(key = 'villaz') {
     marginScope: 'material',
     discount: 0,
     upfrontDiscount: 0,
+    discountAutoCut: true,
+    upfrontDiscountAutoCut: true,
     source: '',
     meta: null,
     excelGrandTotal: null,
@@ -8836,6 +8846,8 @@ function stashActiveEditorVariant() {
     marginScope: editor.marginScope === 'all' ? 'all' : 'material',
     discount: Number(editor.discount || 0),
     upfrontDiscount: Number(editor.upfrontDiscount || 0),
+    discountAutoCut: editor.discountAutoCut !== false,
+    upfrontDiscountAutoCut: editor.upfrontDiscountAutoCut !== false,
     source: editor.source || '',
     meta: editor.meta ? JSON.parse(JSON.stringify(editor.meta)) : null,
     excelGrandTotal: editor.excelGrandTotal ?? null,
@@ -8856,6 +8868,8 @@ function applyVariantStateToEditor(vKey = 'villaz') {
   editor.marginScope = st.marginScope === 'all' ? 'all' : 'material';
   editor.discount = Number(st.discount || 0);
   editor.upfrontDiscount = Number(st.upfrontDiscount || 0);
+  editor.discountAutoCut = st.discountAutoCut !== false;
+  editor.upfrontDiscountAutoCut = st.upfrontDiscountAutoCut !== false;
   editor.source = st.source || '';
   editor.meta = st.meta ? JSON.parse(JSON.stringify(st.meta)) : null;
   editor.excelGrandTotal = st.excelGrandTotal ?? null;
@@ -8944,6 +8958,8 @@ async function loadQuoteIntoEditor(cid, targetType = '', targetQuoteId = null) {
           marginScope: sv.marginScope === 'all' ? 'all' : 'material',
           discount: Number(sv.discountAmount || 0),
           upfrontDiscount: Number(sv.upfrontDiscount ?? sv.upfront_discount ?? eq.meta?.upfront_discount ?? 0),
+          discountAutoCut: false,
+          upfrontDiscountAutoCut: false,
           source: sv.sourceFileName ? `${sv.sourceFileName} (v${eq.type_version || eq.version} 불러옴)` : `기존 ${def.label} (v${eq.type_version || eq.version}) 불러옴`,
           meta: sv.meta || null,
           excelGrandTotal: Number(sv.supplyCost) > 0 ? Number(sv.supplyCost) : null,
@@ -8983,6 +8999,8 @@ async function loadQuoteIntoEditor(cid, targetType = '', targetQuoteId = null) {
       editor.marginScope = savedScope === 'all' ? 'all' : (savedScope === 'material' ? 'material' : (hasExtraNon100 ? 'all' : 'material'));
       editor.discount = Number(eq.discount_amount) || 0;
       editor.upfrontDiscount = Number(eq.meta?.upfront_discount ?? eq.meta?.editor_state?.upfrontDiscount ?? 0);
+      editor.discountAutoCut = false;
+      editor.upfrontDiscountAutoCut = false;
       editor.type = eq.quote_type || editor.type || '가견적';
       editor.title = eq.title || editor.title;
       editor.memo = eq.memo || '';
@@ -9124,6 +9142,30 @@ function editorTotal() {
   return { cost, supplyCost, materialSubtotal, extraSubtotal, sale, vat, originalPrice, discount, total, profit, upfrontDiscount, greenTotal, greenProfit, netProfitExVat };
 }
 
+function calcManwonCutDiscount(originalPrice) {
+  const p = Math.max(0, Math.round(Number(originalPrice) || 0));
+  if (p < 100000) return 0;
+  return p % 100000;
+}
+
+function syncEditorAutoCutDiscounts(force = false) {
+  if (!editor) return;
+  const t = editorTotal();
+  const cutAmt = calcManwonCutDiscount(t.originalPrice);
+  if (force || editor.discountAutoCut !== false) {
+    editor.discount = cutAmt;
+    if (force) editor.discountAutoCut = true;
+    const dInp = $('#discount-input');
+    if (dInp && document.activeElement !== dInp) dInp.value = num(cutAmt);
+  }
+  if (editor.programType === 'greenhome' && (force || editor.upfrontDiscountAutoCut !== false)) {
+    editor.upfrontDiscount = cutAmt;
+    if (force) editor.upfrontDiscountAutoCut = true;
+    const uInp = $('#upfront-discount-input');
+    if (uInp && document.activeElement !== uInp) uInp.value = num(cutAmt);
+  }
+}
+
 function editorSubtotalsBarHtml(t = editorTotal()) {
   const matCount = (editor?.items || []).filter(it => !isExtraQuoteItem(it)).length;
   const extCount = (editor?.items || []).filter(it => isExtraQuoteItem(it)).length;
@@ -9262,6 +9304,7 @@ function renderItemSpecChips(it) {
 function renderEditor() {
   const c = findC(editor.cid);
   if (!c) return;
+  syncEditorAutoCutDiscounts();
   stashActiveEditorVariant();
   const t = editorTotal();
   const villazTot = calcVariantStateTotal(editor.variants?.villaz);
@@ -9499,7 +9542,10 @@ function renderEditor() {
             <button type="button" class="btn sm" data-action="reset-margin-100">100% 초기화</button>
           </div>
           <div style="margin:6px 0 12px;padding:10px;border:1px solid #dbe4f2;border-radius:8px;background:#f8fafc">
-            <div style="font-size:11px;font-weight:800;color:#1e293b;margin-bottom:6px">① 일시불 가격 / 할인 설정</div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px">
+              <span style="font-size:11px;font-weight:800;color:#1e293b">① 일시불 가격 / 할인 설정</span>
+              <button type="button" class="btn sm soft" style="padding:3px 7px;font-size:10.5px" data-action="apply-discount-manwon-cut">만원단위 절삭</button>
+            </div>
             <div class="field" style="margin:0">
               <label for="discount-input" style="font-size:11px">일시불 특별 할인 금액 (고객 견적서 표시)</label>
               <input class="input money" type="text" id="discount-input" inputmode="numeric" data-money="1" value="${num(editor.discount || 0)}" placeholder="0">
@@ -11220,10 +11266,23 @@ case'open-customer-window':{
   break;
 }
   case'send-quote':openSendQuote(id, el.dataset.type || '', el.dataset.quoteId ? Number(el.dataset.quoteId) : null, el.dataset.program || '');break;
+  case'apply-discount-manwon-cut':{
+    if (!editor) break;
+    const cutAmt = calcManwonCutDiscount(editorTotal().originalPrice);
+    editor.discount = cutAmt;
+    editor.discountAutoCut = true;
+    const inp = $('#discount-input');
+    if (inp) inp.value = num(cutAmt);
+    const sumBox = $('#quote-summary');
+    if (sumBox) sumBox.innerHTML = editorSummary();
+    syncEditorLivePreview();
+    break;
+  }
   case'set-upfront-discount':{
     if (!editor) break;
     const amt = Math.max(0, Math.round(Number(v) || 0));
     editor.upfrontDiscount = amt;
+    editor.upfrontDiscountAutoCut = false;
     const inp = $('#upfront-discount-input');
     if (inp) inp.value = num(amt);
     const sumBox = $('#quote-summary');
@@ -13309,6 +13368,7 @@ document.addEventListener('input',e=>{
       const totCell = $('#item-total-' + idx);
       if (totCell) totCell.innerHTML = `<b>${won(r.saleTotal)}</b><small>10원절삭 · VAT별도</small>`;
     });
+    syncEditorAutoCutDiscounts();
     const subBar = $('#editor-subtotals-bar');
     if (subBar) subBar.innerHTML = editorSubtotalsBarHtml();
     const sumBox = $('#quote-summary');
@@ -13339,6 +13399,7 @@ document.addEventListener('input',e=>{
     const r = calcEditorItemRow(editor.items[i], editor.margin ?? 100);
     const totCell = $('#item-total-' + i);
     if (totCell) totCell.innerHTML = `<b>${won(r.saleTotal)}</b><small>10원절삭 · VAT별도</small>`;
+    syncEditorAutoCutDiscounts();
     const subBar = $('#editor-subtotals-bar');
     if (subBar) subBar.innerHTML = editorSubtotalsBarHtml();
     const sumBox = $('#quote-summary');
@@ -13358,12 +13419,14 @@ document.addEventListener('input',e=>{
   }
   if(e.target.id==='discount-input'&&editor){
     editor.discount = Math.max(0, parseNum(e.target.value));
+    editor.discountAutoCut = false;
     const sumBox = $('#quote-summary');
     if (sumBox) sumBox.innerHTML = editorSummary();
     syncEditorLivePreview();
   }
   if(e.target.id==='upfront-discount-input'&&editor){
     editor.upfrontDiscount = Math.max(0, parseNum(e.target.value));
+    editor.upfrontDiscountAutoCut = false;
     const sumBox = $('#quote-summary');
     if (sumBox) sumBox.innerHTML = editorSummary();
     syncEditorLivePreview();
@@ -13435,7 +13498,7 @@ document.addEventListener('change',async e=>{const el=e.target,id=el.id;if(el.na
 }
 if(el.dataset.selectQuote){const key=String(el.dataset.selectQuote);el.checked?selectedQuotes.add(key):selectedQuotes.delete(key);const keepY=window.scrollY;render();window.scrollTo(0,keepY);return}
 if(el.dataset.selectGreenQuote){const key=String(el.dataset.selectGreenQuote);el.checked?selectedGreenQuotes.add(key):selectedGreenQuotes.delete(key);const keepY=window.scrollY;render();window.scrollTo(0,keepY);return}
-if(el.dataset.select){const n=Number(el.dataset.select);el.checked?selected.add(n):selected.delete(n);const keepY=window.scrollY;render();window.scrollTo(0,keepY);return}if(el.dataset.item!==undefined&&el.dataset.key==='category'&&editor){const idx=Number(el.dataset.item);if(editor.items[idx]){editor.items[idx].category=el.value==='extra'?'extra':'window';const tr=el.closest('tr');if(tr)tr.classList.toggle('is-extra',el.value==='extra');const subBar=$('#editor-subtotals-bar');if(subBar)subBar.innerHTML=editorSubtotalsBarHtml();const sumBox=$('#quote-summary');if(sumBox)sumBox.innerHTML=editorSummary();syncEditorLivePreview();}return}if(id==='role-switch'){
+if(el.dataset.select){const n=Number(el.dataset.select);el.checked?selected.add(n):selected.delete(n);const keepY=window.scrollY;render();window.scrollTo(0,keepY);return}if(el.dataset.item!==undefined&&el.dataset.key==='category'&&editor){const idx=Number(el.dataset.item);if(editor.items[idx]){editor.items[idx].category=el.value==='extra'?'extra':'window';const tr=el.closest('tr');if(tr)tr.classList.toggle('is-extra',el.value==='extra');syncEditorAutoCutDiscounts();const subBar=$('#editor-subtotals-bar');if(subBar)subBar.innerHTML=editorSubtotalsBarHtml();const sumBox=$('#quote-summary');if(sumBox)sumBox.innerHTML=editorSummary();syncEditorLivePreview();}return}if(id==='role-switch'){
   const targetUser=el.value;
   const activeU=getActiveUser();
   if(targetUser && targetUser!==activeU.username){
@@ -13504,6 +13567,7 @@ if(el.dataset.select){const n=Number(el.dataset.select);el.checked?selected.add(
         margin_rate: Number(it.margin_rate ?? 100)
       }));
       editor.showLivePreview = true;
+      syncEditorAutoCutDiscounts(true);
       renderEditor();
       toast(`KCC 견적서 불러오기 완료: 총 ${d.item_count}개 항목 · 공급원가 ${won(editor.excelGrandTotal)} · 모바일 미리보기가 실행되었습니다.`);
     } catch (err) {
