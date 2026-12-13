@@ -7,6 +7,7 @@ import {
 } from "../_lib/authHelper.js";
 import {
   formatProductsAndLinks,
+  needsDefaultProductsSeed,
   ensureDefaultProductsInConvex,
 } from "../_lib/productHelper.js";
 
@@ -22,8 +23,8 @@ export default async function handler(req, res) {
   if (req.method === "GET") {
     try {
       let data = await convexClient.query(api.crm.listProductsAndLinks, {});
-      if (!data?.products?.length || !data.products.some((p) => p.code === "PROD_GREEN" && p.category === "그린리모델링") || !data.products.some((p) => p.code === "PROD_GREEN_BBA") || !data.products.some((p) => p.code === "PROD_WINDOW_RENTAL" && p.url === "/rental")) {
-        await ensureDefaultProductsInConvex(convexClient, api, data?.products || []);
+      if (needsDefaultProductsSeed(data)) {
+        await ensureDefaultProductsInConvex(convexClient, api, data?.products || [], data?.deletedProductCodes || []);
         data = await convexClient.query(api.crm.listProductsAndLinks, {});
       }
       return res.status(200).json(formatProductsAndLinks(data, auth.user));

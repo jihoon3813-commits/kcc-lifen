@@ -5138,16 +5138,17 @@ function productsPage(){
       <!-- 상품별 서브도메인 링크 그리드 -->
       <div class="partner-links-grid" style="display:grid;grid-template-columns:repeat(auto-fit, minmax(280px, 1fr));gap:12px;margin-top:14px">
         ${db.products.map(p => {
-          const isGreen = p.code === 'PROD_GREEN' || p.code === 'PROD_GREEN_BBA' || (p.url || '').includes('/green');
+          const isGreen60 = p.code === 'PROD_GREENHOME_60' || (p.url || '').includes('/green60');
+          const isGreen = !isGreen60 && (p.code === 'PROD_GREEN' || p.code === 'PROD_GREEN_BBA' || (p.url || '').includes('/green'));
           const isWindowRental = p.code === 'PROD_WINDOW_RENTAL' || (p.url || '').includes('/rental');
-          const pSubUrl = (isGreen || isWindowRental)
-            ? `${window.location.origin}${p.url && p.url.startsWith('/') ? p.url : (isWindowRental ? '/rental' : '/green')}?partner=${encodeURIComponent(partnerUsername)}`
+          const pSubUrl = (isGreen || isWindowRental || isGreen60)
+            ? `${window.location.origin}${p.url && p.url.startsWith('/') ? p.url : (isGreen60 ? '/green60' : (isWindowRental ? '/rental' : '/green'))}?partner=${encodeURIComponent(partnerUsername)}`
             : `http://${subdomainHost}/landing/?prod=${encodeURIComponent(p.category)}`;
           return `
             <div class="partner-link-card" style="background:#ffffff;border:1px solid ${isGreen ? '#a7d7bc' : '#cbd5e1'};border-radius:10px;padding:14px;display:flex;flex-direction:column;justify-content:space-between;gap:8px">
               <div style="display:flex;justify-content:space-between;align-items:center">
                 <strong style="color:#0f172a;font-size:14px">${icon(isGreen ? 'leaf' : (p.category === '창호' ? 'window' : (p.category === '주방' ? 'kitchen' : 'bath')), 'sm')} ${esc(p.name)}</strong>
-                <span class="badge ${isGreen ? 'green' : (p.category === '창호' ? 'blue' : (p.category === '주방' ? 'orange' : 'green'))}">${isGreen ? '그린리모델링 전용' : `${esc(p.category)} 전용`}</span>
+                <span class="badge ${isGreen ? 'green' : (p.category === '창호' ? 'blue' : (p.category === '주방' ? 'orange' : 'green'))}">${isGreen ? '그린리모델링 전용' : (isGreen60 ? '그린홈 60 전용' : `${esc(p.category)} 전용`)}</span>
               </div>
               <div class="product-url" style="background:#f8fafc;border:1px solid #e2e8f0;padding:6px 10px;border-radius:6px;display:flex;align-items:center;justify-content:space-between;gap:8px">
                 <span style="font-size:12px;color:#334155;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-family:monospace">${esc(pSubUrl)}</span>
@@ -5177,6 +5178,13 @@ function doesCustomerBelongToProduct(c, p, links = []) {
     return Number(linkedObj.productId) === Number(p.id);
   }
 
+  const isGreen60Product = p.code === 'PROD_GREENHOME_60' || String(p.url || '').includes('/green60') || p.name === 'KCC 홈씨씨 그린홈 60';
+  const isGreen60Lead =
+    Boolean(c.gh60RequestId) ||
+    String(c.note || '').includes('[그린홈 60]') ||
+    String(c.title || '').includes('[그린홈 60]');
+  if (isGreen60Lead) return isGreen60Product;
+
   const isWindowRentalProduct = p.code === 'PROD_WINDOW_RENTAL' || String(p.url || '').includes('/rental') || p.name === 'KCC 홈씨씨 창호 렌탈';
   const isWindowRentalLead =
     c.source === 'window_rental' ||
@@ -5201,7 +5209,7 @@ function doesCustomerBelongToProduct(c, p, links = []) {
     String(c.title || '').includes('그린리모델링');
   if (isGreenLead) return isGreenProduct;
 
-  if (isBbaProduct || isGreenProduct || isWindowRentalProduct) return false;
+  if (isBbaProduct || isGreenProduct || isWindowRentalProduct || isGreen60Product) return false;
   return c.product === p.category || c.product === p.name;
 }
 
@@ -5227,7 +5235,8 @@ function doesCustomerBelongToProduct(c, p, links = []) {
           </thead>
           <tbody>
             ${db.products.map((p, i) => {
-              const isGreen = p.code === 'PROD_GREEN' || p.code === 'PROD_GREEN_BBA' || p.category === '그린리모델링' || (p.url || '').includes('/green');
+              const isGreen60 = p.code === 'PROD_GREENHOME_60' || (p.url || '').includes('/green60');
+              const isGreen = !isGreen60 && (p.code === 'PROD_GREEN' || p.code === 'PROD_GREEN_BBA' || p.category === '그린리모델링' || (p.url || '').includes('/green'));
               const isWindowRental = p.code === 'PROD_WINDOW_RENTAL' || (p.url || '').includes('/rental');
               const isLocalLanding = p.url && (p.url.startsWith('/') || p.url.includes('/landing') || p.url.includes('/green') || p.url.includes('/rental'));
               const baseLanding = p.url ? (p.url.startsWith('/') ? window.location.origin + p.url : p.url) : (window.location.origin + '/landing/');
@@ -5238,9 +5247,11 @@ function doesCustomerBelongToProduct(c, p, links = []) {
               const prodContractsCnt = db.contracts.filter(k => prodCustomers.some(c => c.id === k.cid)).length;
               const typeBadge = isGreen
                 ? `<span class="badge green" style="background:#1d4b39;color:#fff">그린리모델링 · ${esc(p.url || '/green')}</span>`
-                : (isWindowRental
-                  ? `<span class="badge blue">창호 렌탈 · ${esc(p.url || '/rental')}</span>`
-                  : (p.category === '창호' ? `<span class="badge blue">창호 렌탈 · /landing</span>` : ''));
+                : (isGreen60
+                  ? `<span class="badge blue">그린홈 60 · ${esc(p.url || '/green60')}</span>`
+                  : (isWindowRental
+                    ? `<span class="badge blue">창호 렌탈 · ${esc(p.url || '/rental')}</span>`
+                    : (p.category === '창호' ? `<span class="badge blue">창호 렌탈 · /landing</span>` : '')));
               return `<tr>
                 <td data-label="상품 · 랜딩명">
                   <div style="display:flex;align-items:center;gap:10px">
@@ -5274,6 +5285,7 @@ function doesCustomerBelongToProduct(c, p, links = []) {
                     ${btn('광고링크 복제', 'open-clone-link', 'copy', 'primary sm', `data-id="${i}"`)}
                     ${isLocalLanding ? `<button type="button" class="btn sm soft" data-action="preview-landing" data-id="${i}" title="${esc(p.name)} 미리보기">${icon('eye')}미리보기</button>` : ''}
                     ${role === '본사 관리자' ? btn('수정', 'edit-product', 'edit', 'sm', `data-id="${i}"`) : ''}
+                    ${role === '본사 관리자' ? btn('삭제', 'delete-product', 'trash', 'danger sm', `data-id="${i}"`) : ''}
                     ${p.url ? `<a class="btn sm" href="${esc(isPartner ? dedicatedPartnerUrl : p.url)}" target="_blank" rel="noopener noreferrer" aria-label="${esc(p.name)} 랜딩 새창 열기">${icon('external')}새창</a>` : ''}
                   </div>
                 </td>
@@ -12830,6 +12842,39 @@ case'copy-product':{const u=productURL(id);if(u)copy(u);else toast('랜딩 URL�
 case'product-link':{openCloneLinkDialog(null, id !== undefined && id !== '' ? Number(id) : null);break}
 case'preview-landing':{const p=db.products[id];const u=productURL(id)||p?.url||'/landing/';const prevU=u+(u.includes('?')?'&':'?')+'preview=1';openDialog(`${esc(p?.name||'KCC 홈씨씨 창호')} 랜딩페이지 미리보기`,`<div class="dialog-body" style="padding:0;overflow:hidden;display:flex;flex-direction:column;height:78vh"><div style="padding:10px 16px;background:#f8fafc;border-bottom:1px solid #e2e8f0;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;font-size:13px"><div style="display:flex;align-items:center;gap:8px"><span class="badge green">실시간 연동</span><span style="color:#64748b;font-family:monospace;font-size:12px">${esc(u)}</span></div><div style="display:flex;gap:6px"><button type="button" class="btn sm" onclick="const f=document.getElementById('landing-preview-frame');if(f){f.style.maxWidth='390px';f.style.margin='0 auto';}">${icon('phone')}모바일 390px</button><button type="button" class="btn sm" onclick="const f=document.getElementById('landing-preview-frame');if(f){f.style.maxWidth='100%';f.style.margin='0';}">${icon('window')}PC 너비</button><a class="btn sm primary" href="${esc(u)}" target="_blank" rel="noopener noreferrer">${icon('external')} 새 탭에서 열기</a></div></div><div style="flex:1;background:#52525b;display:flex;justify-content:center;overflow:hidden;padding:12px"><iframe id="landing-preview-frame" src="${esc(prevU)}" style="width:100%;height:100%;border:none;border-radius:12px;background:#fff;box-shadow:0 10px 25px -5px rgba(0,0,0,0.3);transition:all 0.25s ease" title="창호 랜딩페이지 미리보기"></iframe></div></div>`,btn('닫기','close'));break}
 case'new-product':case'edit-product':{const p=a==='edit-product'?db.products[id]:null;formDialog('상품페이지 '+(p?'수정':'등록'),`${field('상품명','name',p?.name||'','text',true)}${selectField('상품군','category',['창호','그린리모델링','주방','욕실'],p?.category||'창호')}${field('랜딩페이지 URL','url',p?.url||'','url')}${field('간단 소개','desc',p?.desc||'')}`,'product','상품 판매 페이지의 링크를 관리합니다.',p?`data-id="${id}"`:'');break}
+case'delete-product':{
+  const idx = Number(id);
+  const p = Number.isInteger(idx) ? db.products[idx] : null;
+  if (!p) break;
+  if (!confirm(`[${p.name}] 상품을 목록에서 삭제하시겠습니까?\n(기존 유입 고객 및 상담/계약 기록은 유지됩니다.)`)) break;
+  if (p.id) {
+    try {
+      const res = await apiFetch('/api/products/' + p.id, { method: 'DELETE' });
+      const resData = await res.json().catch(() => ({}));
+      if (res.ok) {
+        if (Array.isArray(resData.products)) {
+          db.products = resData.products;
+        } else {
+          db.products = (db.products || []).filter(x => Number(x.id) !== Number(p.id));
+        }
+        save();
+        render();
+        await syncFromServer();
+        toast('상품을 삭제했습니다.');
+        break;
+      }
+      if (res.status !== 404) {
+        toast(resData.error || '상품 삭제에 실패했습니다.');
+        break;
+      }
+    } catch {}
+  }
+  db.products.splice(idx, 1);
+  save();
+  render();
+  toast('상품을 삭제했습니다.');
+  break;
+}
 case'new-label':formDialog('진행라벨 추가',field('라벨명','name','','text',true)+field('색상','color','#7396dd','color'),'label');break;
 case'new-user':openUserDialog(null);break;
 case'edit-user':openUserDialog(id, el.dataset.username || '');break;

@@ -18,8 +18,17 @@ export const submitConsultation = mutation({
     utm_source: v.optional(v.string()),
     utm_medium: v.optional(v.string()),
     utm_campaign: v.optional(v.string()),
+    gh60RequestId: v.optional(v.string()),
+    gh60Consent: v.optional(v.string()),
+    gh60Content: v.optional(v.string()),
+    gh60Term: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
+    const gh = args.gh60RequestId !== undefined;
+    if (gh && (!/^[a-f0-9]{32}$/.test(args.gh60RequestId) ||
+        args.gh60Consent !== 'gh60-20261213-v1' || !['cost', 'measure'].includes(args.purpose))) {
+      throw new Error('Invalid GreenHome request');
+    }
     const cleanName = args.name.trim();
     const rawDigits = args.phone.replace(/\D/g, "");
     const cleanPhone = rawDigits.length === 11
@@ -43,11 +52,17 @@ export const submitConsultation = mutation({
       .withIndex("by_customerPhone", (q) => q.eq("customerPhone", cleanPhone))
       .collect();
 
-    const recent = recentProjects.find((p) => (p.createdAt || "") >= sixtySecAgo);
+    // Retry after a lost response can arrive later than the ordinary 60-second window.
+    const retry = gh && recentProjects.find(p => p.gh60RequestId === args.gh60RequestId);
+    const recent = retry || recentProjects.find((p) => (p.createdAt || "") >= sixtySecAgo);
+    if (gh && recent && (!recent.gh60RequestId || recent.customerName !== cleanName)) {
+      return {success:false, recentConflict:true};
+    }
     if (recent) {
       return {
         success: true,
         alreadySubmitted: true,
+        ...(gh ? {programType:'greenhome'} : {}),
         receiptId: recent.projectId,
         customerName: cleanName,
         phone: cleanPhone,
@@ -76,7 +91,7 @@ export const submitConsultation = mutation({
         name: cleanName,
         phone: cleanPhone,
         address: fullAddress,
-        marketingAgreed: true,
+        marketingAgreed: gh ? false : true,
         createdAt: now,
         updatedAt: now,
       });
@@ -106,7 +121,8 @@ export const submitConsultation = mutation({
           allLinks.find((l) => String(l.code || "").trim().toLowerCase() === cleanCh.toLowerCase()) || null;
       }
     }
-    const partnerName = args.partner && args.partner !== "직영"
+    const partnerName = gh && matchedLink?.partnerName ? matchedLink.partnerName
+      : args.partner && args.partner !== "직영"
       ? args.partner
       : (matchedLink?.partnerName || "직영");
     let channel = "기본 랜딩(직접유입)";
@@ -119,11 +135,17 @@ export const submitConsultation = mutation({
     } else if (partnerName !== "직영") {
       channel = "파트너 전용링크";
     }
-    const campaign = args.utm_campaign || matchedLink?.name || matchedLink?.campaign || "";
+    const campaign = args.utm_campaign || matchedLink?.name || matchedLink?.campaign || (gh ? "greenhome60" : "");
     const channelDisplay = campaign ? `${channel} (${campaign})` : channel;
 
     const noteLines = [
-      `[랜딩페이지 온라인 접수]`,
+      gh ? "[그린홈 60] 온라인 접수" : "[랜딩페이지 온라인 접수]",
+      ...(gh ? [
+        "• 상담 개인정보 동의: " + now + " (" + args.gh60Consent + ")",
+        ...(args.utm_medium ? ["• 매체: " + args.utm_medium] : []),
+        ...(args.gh60Content ? ["• 소재: " + args.gh60Content] : []),
+        ...(args.gh60Term ? ["• 검색어/그룹: " + args.gh60Term] : [])
+      ] : []),
       `• 유입 광고채널: ${channelDisplay}`,
       `• 신청 유형: ${purposeLabel}`,
       `• 고객 성함: ${cleanName}`,
@@ -138,11 +160,13 @@ export const submitConsultation = mutation({
     const noteText = noteLines.join("\n");
 
     const isGreen =
-      args.product === "그린리모델링" ||
-      cleanCh === "green_remodeling" ||
-      String(matchedLink?.targetUrl || "").includes("/green") ||
-      String(args.scope || "").includes("[그린리모델링]");
-    const productCategory = args.product ? String(args.product).trim() : (isGreen ? "그린리모델링" : "창호");
+      !gh && (
+        args.product === "그린리모델링" ||
+        cleanCh === "green_remodeling" ||
+        (String(matchedLink?.targetUrl || "").includes("/green") && !String(matchedLink?.targetUrl || "").includes("/green60")) ||
+        String(args.scope || "").includes("[그린리모델링]")
+      );
+    const productCategory = gh ? "창호" : args.product ? String(args.product).trim() : (isGreen ? "그린리모델링" : "창호");
 
     // 1-4. projects 테이블 삽입
     await ctx.db.insert("projects", {
@@ -150,7 +174,8 @@ export const submitConsultation = mutation({
       customerName: cleanName,
       customerPhone: cleanPhone,
       customerAddress: fullAddress,
-      title: `${cleanName} 고객 ${productCategory === "그린리모델링" ? "그린리모델링 상담" : `창호 ${isMeasure ? "실측예약" : "렌탈상담"}`}`,
+      ...(gh ? {gh60RequestId:args.gh60RequestId, gh60Consent:args.gh60Consent, gh60ConsentedAt:now} : {}),
+      title: gh ? `[그린홈 60] ${cleanName} 고객 ${isMeasure ? "실측 상담" : "분납·할인 상담"}` : `${cleanName} 고객 ${productCategory === "그린리모델링" ? "그린리모델링 상담" : `창호 ${isMeasure ? "실측예약" : "렌탈상담"}`}`,
       product: productCategory,
       status: "신규접수",
       label: isMeasure ? "실측요청" : "상담요청",
@@ -170,7 +195,7 @@ export const submitConsultation = mutation({
       projectId: nextProjectId,
       authorName: "랜딩시스템",
       type: "notes",
-      content: `${purposeLabel} 온라인 접수 완료\n유입 채널: ${channelDisplay}\n지역: ${fullAddress}\n희망평형: ${args.size || "미정"}\n희망공간: ${args.scope || "미정"}`,
+      content: `${gh ? "[그린홈 60] " : ""}${purposeLabel} 온라인 접수 완료\n유입 채널: ${channelDisplay}\n지역: ${fullAddress}\n희망평형: ${args.size || "미정"}\n희망공간: ${args.scope || "미정"}`,
       isImportant: true,
       createdAt: now,
     });
@@ -189,6 +214,7 @@ export const submitConsultation = mutation({
     return {
       success: true,
       receiptId: nextProjectId,
+      ...(gh ? {programType:'greenhome', alreadySubmitted:false} : {}),
       customerName: cleanName,
       phone: cleanPhone,
       purpose: purposeLabel,

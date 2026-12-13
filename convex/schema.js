@@ -45,6 +45,9 @@ export default defineSchema({
 
   // 4. 프로젝트 / 공사건
   projects: defineTable({
+    gh60RequestId: v.optional(v.string()),
+    gh60Consent: v.optional(v.string()),
+    gh60ConsentedAt: v.optional(v.string()),
     projectId: v.number(), // 3101, 3102...
     customerName: v.string(),
     customerPhone: v.string(),

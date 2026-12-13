@@ -521,14 +521,23 @@ export const deleteConsultationNote = mutation({
 export const listProductsAndLinks = query({
   args: {},
   handler: async (ctx) => {
-    const [products, landingLinks, projects, landingEvents, quotes, contracts] = await Promise.all([
+    const [products, landingLinks, projects, landingEvents, quotes, contracts, deletedProductsSetting] = await Promise.all([
       ctx.db.query("products").collect(),
       ctx.db.query("landingLinks").collect(),
       ctx.db.query("projects").collect(),
       ctx.db.query("landingEvents").collect(),
       ctx.db.query("quotes").collect(),
       ctx.db.query("contracts").collect(),
+      ctx.db.query("appSettings").withIndex("by_key", (q) => q.eq("key", "deleted_product_codes")).first(),
     ]);
+
+    let deletedProductCodes = [];
+    if (deletedProductsSetting?.value) {
+      try {
+        const parsed = JSON.parse(deletedProductsSetting.value);
+        if (Array.isArray(parsed)) deletedProductCodes = parsed;
+      } catch {}
+    }
 
     return {
       products: products.sort((a, b) => a.prodId - b.prodId),
@@ -537,6 +546,7 @@ export const listProductsAndLinks = query({
       landingEvents,
       quotes,
       contracts,
+      deletedProductCodes,
     };
   },
 });
@@ -584,6 +594,56 @@ export const upsertProduct = mutation({
       createdAt: now,
     });
     return { prodId };
+  },
+});
+
+export const deleteProduct = mutation({
+  args: {
+    prodId: v.number(),
+    userName: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const existing = await ctx.db
+      .query("products")
+      .withIndex("by_prodId", (q) => q.eq("prodId", args.prodId))
+      .first();
+    if (!existing) return { deleted: false };
+    await recordDeletedArchive(ctx, {
+      archiveType: "product",
+      targetKey: `product:${existing.prodId}`,
+      title: `상품 · ${existing.name} (${existing.category})`,
+      summary: `코드 ${existing.code} · URL ${existing.url || "-"}`,
+      payload: { product: existing },
+      deletedBy: args.userName || "관리자",
+    });
+    if (existing.code) {
+      const settingDoc = await ctx.db
+        .query("appSettings")
+        .withIndex("by_key", (q) => q.eq("key", "deleted_product_codes"))
+        .first();
+      let codes = [];
+      if (settingDoc?.value) {
+        try {
+          const parsed = JSON.parse(settingDoc.value);
+          if (Array.isArray(parsed)) codes = parsed;
+        } catch {}
+      }
+      if (!codes.includes(existing.code)) {
+        codes.push(existing.code);
+        const now = new Date().toISOString();
+        if (settingDoc) {
+          await ctx.db.patch(settingDoc._id, { value: JSON.stringify(codes), updatedAt: now });
+        } else {
+          await ctx.db.insert("appSettings", {
+            key: "deleted_product_codes",
+            value: JSON.stringify(codes),
+            updatedAt: now,
+          });
+        }
+      }
+    }
+    await ctx.db.delete(existing._id);
+    return { deleted: true };
   },
 });
 

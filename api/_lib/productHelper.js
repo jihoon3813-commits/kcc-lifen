@@ -102,7 +102,8 @@ export function formatProductsAndLinks(data, user) {
   const linkByCode = new Map(links.filter((ll) => ll.code).map((ll) => [ll.code, ll]));
 
   const formattedProducts = products.map((p) => {
-    const isGreen = p.code === "PROD_GREEN" || p.code === "PROD_GREEN_BBA" || p.category === "그린리모델링" || String(p.url || "").includes("/green");
+    const isGreen60 = p.code === "PROD_GREENHOME_60" || String(p.url || "").includes("/green60");
+    const isGreen = !isGreen60 && (p.code === "PROD_GREEN" || p.code === "PROD_GREEN_BBA" || p.category === "그린리모델링" || String(p.url || "").includes("/green"));
     const productLinks = links.filter(
       (ll) => (ll.productId ? Number(ll.productId) === Number(p.prodId) : ll.productCategory === p.category)
     );
@@ -205,17 +206,45 @@ export const DEFAULT_PRODUCTS = [
     url: "/rental",
     active: true,
   },
+  {
+    prodId: 7,
+    name: "KCC 홈씨씨 그린홈 60",
+    code: "PROD_GREENHOME_60",
+    category: "창호",
+    description: "60개월 분납 및 할인 지원 KCC 홈씨씨 창호 · 무료 실측·할인 상담.",
+    url: "/green60",
+    active: true,
+  },
 ];
 
-export async function ensureDefaultProductsInConvex(convexClient, api, existingProducts = []) {
+export function needsDefaultProductsSeed(data) {
+  const products = data?.products || [];
+  const deletedSet = new Set(data?.deletedProductCodes || []);
+  const hasOrDeleted = (code, checkFn) => {
+    if (deletedSet.has(code)) return true;
+    return products.some((p) => p.code === code && (!checkFn || checkFn(p)));
+  };
+  if (products.length === 0 && deletedSet.size === 0) return true;
+  return (
+    !hasOrDeleted("PROD_GREEN", (p) => p.category === "그린리모델링") ||
+    !hasOrDeleted("PROD_GREEN_BBA") ||
+    !hasOrDeleted("PROD_WINDOW_RENTAL", (p) => p.url === "/rental") ||
+    !hasOrDeleted("PROD_GREENHOME_60", (p) => p.url === "/green60")
+  );
+}
+
+export async function ensureDefaultProductsInConvex(convexClient, api, existingProducts = [], deletedCodes = []) {
   const byCode = new Map((existingProducts || []).map((p) => [p.code, p]));
+  const deletedSet = new Set(deletedCodes || []);
   for (const prod of DEFAULT_PRODUCTS) {
+    if (deletedSet.has(prod.code)) continue;
     const existing = byCode.get(prod.code);
     if (!existing) {
       await convexClient.mutation(api.crm.upsertProduct, prod);
     } else if (
       (prod.code === "PROD_GREEN" && existing.category !== "그린리모델링") ||
-      (prod.code === "PROD_WINDOW_RENTAL" && existing.url !== "/rental")
+      (prod.code === "PROD_WINDOW_RENTAL" && existing.url !== "/rental") ||
+      (prod.code === "PROD_GREENHOME_60" && existing.url !== "/green60")
     ) {
       await convexClient.mutation(api.crm.upsertProduct, { ...prod, prodId: existing.prodId });
     }

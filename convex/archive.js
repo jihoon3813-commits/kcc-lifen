@@ -402,6 +402,36 @@ export const restoreDeletedArchive = mutation({
         }
       }
       restoredDetail = `광고·랜딩 링크 원복 완료`;
+    } else if (archive.archiveType === "product") {
+      if (payload.product) {
+        const cleanProd = stripSystemFields(payload.product);
+        const existingProd = await ctx.db
+          .query("products")
+          .withIndex("by_prodId", (q) => q.eq("prodId", Number(cleanProd.prodId)))
+          .first();
+        if (!existingProd) {
+          await ctx.db.insert("products", cleanProd);
+        }
+        if (cleanProd.code) {
+          const settingDoc = await ctx.db
+            .query("appSettings")
+            .withIndex("by_key", (q) => q.eq("key", "deleted_product_codes"))
+            .first();
+          if (settingDoc?.value) {
+            try {
+              const parsed = JSON.parse(settingDoc.value);
+              if (Array.isArray(parsed) && parsed.includes(cleanProd.code)) {
+                const nextCodes = parsed.filter((c) => c !== cleanProd.code);
+                await ctx.db.patch(settingDoc._id, {
+                  value: JSON.stringify(nextCodes),
+                  updatedAt: now,
+                });
+              }
+            } catch {}
+          }
+        }
+      }
+      restoredDetail = `상품 페이지 원복 완료`;
     } else if (archive.archiveType === "partner") {
       if (payload.organization) {
         const cleanOrg = stripSystemFields(payload.organization);

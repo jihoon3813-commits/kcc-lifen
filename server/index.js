@@ -112,6 +112,11 @@ if (fs.existsSync(config.publicDir)) {
     return res.sendFile(path.join(config.publicDir, 'admin', 'index.html'));
   });
 
+  // /green60 접속 시 KCC홈씨씨 그린홈 60 랜딩페이지로 연결
+  app.get(['/green60', '/green60/'], (req, res) => {
+    return res.sendFile(path.join(config.publicDir, 'green60', 'index.html'));
+  });
+
   // /green 접속 시 그린리모델링 랜딩페이지로 연결
   app.get(['/green', '/green/'], (req, res) => {
     return res.sendFile(path.join(config.publicDir, 'green', 'index.html'));
@@ -130,6 +135,9 @@ if (fs.existsSync(config.publicDir)) {
   app.use(express.static(config.publicDir));
   app.use((req, res, next) => {
     if (req.method === 'GET' && !req.path.startsWith('/api') && !req.path.startsWith('/uploads')) {
+      if (req.path === '/green60' || req.path.startsWith('/green60/')) {
+        return res.sendFile(path.join(config.publicDir, 'green60', 'index.html'));
+      }
       if (req.path === '/green-bba' || req.path.startsWith('/green-bba/')) {
         return res.sendFile(path.join(config.publicDir, 'green-bba', 'index.html'));
       }

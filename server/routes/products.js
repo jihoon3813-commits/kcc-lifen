@@ -4,6 +4,7 @@ import { requireAuth, requireRole } from '../middleware/auth.js';
 import {
   formatProductsAndLinks,
   generateLinkCode,
+  needsDefaultProductsSeed,
   ensureDefaultProductsInConvex,
 } from '../../api/_lib/productHelper.js';
 
@@ -11,8 +12,8 @@ const router = express.Router();
 
 async function getFormattedProductsData(reqUser = null) {
   let data = await convexClient.query(api.crm.listProductsAndLinks, {});
-  if (!data?.products?.length || !data.products.some((p) => p.code === 'PROD_GREEN' && p.category === '그린리모델링') || !data.products.some((p) => p.code === 'PROD_GREEN_BBA') || !data.products.some((p) => p.code === 'PROD_WINDOW_RENTAL' && p.url === '/rental')) {
-    await ensureDefaultProductsInConvex(convexClient, api, data?.products || []);
+  if (needsDefaultProductsSeed(data)) {
+    await ensureDefaultProductsInConvex(convexClient, api, data?.products || [], data?.deletedProductCodes || []);
     data = await convexClient.query(api.crm.listProductsAndLinks, {});
   }
   return formatProductsAndLinks(data, reqUser);
@@ -217,6 +218,34 @@ router.patch('/:id', requireAuth, requireRole('hq_admin'), async (req, res) => {
   } catch (err) {
     console.error('[Convex] PATCH /api/products/:id error:', err);
     res.status(500).json({ error: '상품 수정 중 오류가 발생했습니다.' });
+  }
+});
+
+router.delete('/:id', requireAuth, requireRole('hq_admin'), async (req, res) => {
+  const prodId = parseInt(req.params.id, 10);
+  if (!prodId || Number.isNaN(prodId)) {
+    return res.status(400).json({ error: '올바른 상품 ID가 필요합니다.' });
+  }
+
+  try {
+    const data = await convexClient.query(api.crm.listProductsAndLinks, {});
+    const existing = (data.products || []).find((p) => Number(p.prodId) === prodId);
+    if (!existing) {
+      return res.status(404).json({ error: '상품을 찾을 수 없습니다.' });
+    }
+    await convexClient.mutation(api.crm.deleteProduct, {
+      prodId,
+      userName: req.user?.name || req.user?.username || '관리자',
+    });
+    const formatted = await getFormattedProductsData(req.user);
+    res.json({
+      ok: true,
+      products: formatted.products,
+      message: '상품이 삭제되었습니다.',
+    });
+  } catch (err) {
+    console.error('[Convex] DELETE /api/products/:id error:', err);
+    res.status(500).json({ error: '상품 삭제 중 오류가 발생했습니다.' });
   }
 });
 

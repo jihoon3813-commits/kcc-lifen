@@ -1,4 +1,5 @@
 import express from 'express';
+import { handleGreenHome } from '../../api/_lib/greenHome60.js';
 import { convexClient, api, isProductionConvex } from '../convex.js';
 import { notifyNewCustomer } from '../../api/_lib/discordHelper.js';
 import { sendCustomerReceiptNotification } from '../utils/messagingService.js';
@@ -61,6 +62,10 @@ router.post('/event', async (req, res) => {
 
 // 2. Submit consultation or free measurement from landing page -> Convex Production
 router.post('/submit', async (req, res) => {
+  if (req.body?.programType === 'greenhome') {
+    return handleGreenHome(req.body, res, {client:convexClient, api, sqliteDb:db,
+      notifyNewCustomer, sendCustomerReceiptNotification});
+  }
   try {
     const {
       name, phone, region, district, apartment,

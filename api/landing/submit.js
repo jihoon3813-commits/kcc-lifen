@@ -1,3 +1,4 @@
+import { handleGreenHome } from "../_lib/greenHome60.js";
 import { api } from "../../convex/_generated/api.js";
 import { convexClient as client } from "../_lib/authHelper.js";
 import { notifyNewCustomer } from "../_lib/discordHelper.js";
@@ -23,6 +24,10 @@ export default async function handler(req, res) {
     } catch (e) {
       return res.status(400).json({ error: "올바르지 않은 JSON 데이터입니다." });
     }
+  }
+
+  if (body?.programType === 'greenhome') {
+    return handleGreenHome(body, res, {client, api, notifyNewCustomer, sendCustomerReceiptNotification});
   }
 
   const {
