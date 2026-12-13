@@ -1,4 +1,9 @@
 /* GreenHome 60 Mobile Quote Extensions */
+.hero-video {
+  pointer-events: none;
+  background: #edede6;
+}
+
 .quote-wrap {
   padding-top: 12px;
 }
