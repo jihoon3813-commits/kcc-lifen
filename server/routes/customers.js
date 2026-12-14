@@ -1,7 +1,7 @@
 import express from 'express';
 import { convexClient, api } from '../convex.js';
 import { requireAuth, checkPartnerAccess } from '../middleware/auth.js';
-import { parseQuoteInquiry, resolveProjectAttribution, summarizeProjectNotes } from '../../api/_lib/crmHelper.js';
+import { parseQuoteInquiry, resolveProjectAttribution, resolveProjectProduct, summarizeProjectNotes } from '../../api/_lib/crmHelper.js';
 import { notifyCustomerStatusQuoteRequest, notifyNewCustomer, notifyQuoteLinkRegistered } from '../../api/_lib/discordHelper.js';
 import { syncMobileProgressFromStatus } from '../../api/_lib/econtractHelper.js';
 import { sendCustomerReceiptNotification } from '../utils/messagingService.js';
@@ -140,7 +140,7 @@ router.get('/', requireAuth, checkPartnerAccess, async (req, res) => {
       filtered = filtered.filter((p) => p.status === stage);
     }
     if (product && product !== 'all') {
-      filtered = filtered.filter((p) => p.product === product);
+      filtered = filtered.filter((p) => resolveProjectProduct(p, linkById, linkByCode) === product);
     }
     if (q && q.trim()) {
       const term = q.trim().toLowerCase();
@@ -182,7 +182,7 @@ router.get('/', requireAuth, checkPartnerAccess, async (req, res) => {
         name: p.customerName,
         phone: p.customerPhone,
         address: p.customerAddress,
-        product: p.product,
+        product: resolveProjectProduct(p, linkById, linkByCode),
         status: p.status,
         label: p.label,
         source: p.source,
@@ -297,7 +297,7 @@ router.get('/:id', requireAuth, checkPartnerAccess, async (req, res) => {
         phone: project.customerPhone,
         email: '',
         address: project.customerAddress,
-        product: project.product,
+        product: resolveProjectProduct(project, linkById, linkByCode),
         status: project.status,
         label: project.label,
         source: project.source,

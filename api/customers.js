@@ -5,7 +5,7 @@ import {
   parseBody,
   authenticateRequest,
 } from "./_lib/authHelper.js";
-import { isPartnerAllowed, formatKstDateSlice, parseQuoteInquiry, resolveProjectAttribution, summarizeProjectNotes } from "./_lib/crmHelper.js";
+import { isPartnerAllowed, formatKstDateSlice, parseQuoteInquiry, resolveProjectAttribution, resolveProjectProduct, summarizeProjectNotes } from "./_lib/crmHelper.js";
 import { notifyNewCustomer } from "./_lib/discordHelper.js";
 import { sendCustomerReceiptNotification } from "../server/utils/messagingService.js";
 
@@ -111,7 +111,7 @@ export default async function handler(req, res) {
         filtered = filtered.filter((p) => p.status === stage);
       }
       if (product && product !== "all") {
-        filtered = filtered.filter((p) => p.product === product);
+        filtered = filtered.filter((p) => resolveProjectProduct(p, linkById, linkByCode) === product);
       }
       if (q && String(q).trim()) {
         const term = String(q).trim().toLowerCase();
@@ -147,21 +147,13 @@ export default async function handler(req, res) {
           hasConsultationsList ? (consultsByProj.get(Number(p.projectId)) || []) : undefined
         );
 
-        const linkedObj = p.landingLinkId ? linkById.get(Number(p.landingLinkId)) : (p.source ? linkByCode.get(p.source) : null);
-        const isGreenLead =
-          p.product === "그린리모델링" ||
-          p.source === "green_remodeling" ||
-          String(linkedObj?.targetUrl || "").includes("/green") ||
-          String(p.note || "").includes("[그린리모델링]") ||
-          String(p.title || "").includes("그린리모델링");
-
         return {
           id: p.projectId,
           customerId: p.projectId,
           name: p.customerName,
           phone: p.customerPhone,
           address: p.customerAddress,
-          product: isGreenLead ? "그린리모델링" : p.product,
+          product: resolveProjectProduct(p, linkById, linkByCode),
           status: p.status,
           label: p.label,
           source: p.source,

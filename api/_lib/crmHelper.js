@@ -212,3 +212,30 @@ export function resolveProjectAttribution(project, linkById, linkByCode) {
     landingLinkCode: ll?.code || "",
   };
 }
+
+export function resolveProjectProduct(project, linkById, linkByCode) {
+  const src = String(project?.source || "").trim();
+  const linkedObj =
+    (project?.landingLinkId ? linkById?.get(Number(project.landingLinkId)) : null) ||
+    (src ? linkByCode?.get(src) : null) ||
+    null;
+  const targetUrl = String(linkedObj?.targetUrl || "");
+
+  const isGreen60Lead =
+    project?.product === "그린홈60" ||
+    Boolean(project?.gh60RequestId) ||
+    targetUrl.includes("/green60") ||
+    String(project?.note || "").includes("[그린홈 60]") ||
+    String(project?.title || "").includes("[그린홈 60]");
+  if (isGreen60Lead) return "그린홈60";
+
+  const isGreenLead =
+    project?.product === "그린리모델링" ||
+    project?.source === "green_remodeling" ||
+    (targetUrl.includes("/green") && !targetUrl.includes("/green60")) ||
+    String(project?.note || "").includes("[그린리모델링]") ||
+    String(project?.title || "").includes("그린리모델링");
+  if (isGreenLead) return "그린리모델링";
+
+  return project?.product || "창호";
+}

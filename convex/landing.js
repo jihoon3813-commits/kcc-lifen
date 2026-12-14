@@ -166,7 +166,7 @@ export const submitConsultation = mutation({
         (String(matchedLink?.targetUrl || "").includes("/green") && !String(matchedLink?.targetUrl || "").includes("/green60")) ||
         String(args.scope || "").includes("[그린리모델링]")
       );
-    const productCategory = gh ? "창호" : args.product ? String(args.product).trim() : (isGreen ? "그린리모델링" : "창호");
+    const productCategory = gh ? "그린홈60" : args.product ? String(args.product).trim() : (isGreen ? "그린리모델링" : "창호");
 
     // 1-4. projects 테이블 삽입
     await ctx.db.insert("projects", {

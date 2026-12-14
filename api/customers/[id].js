@@ -5,7 +5,7 @@ import {
   parseBody,
   authenticateRequest,
 } from "../_lib/authHelper.js";
-import { isPartnerAllowed, formatKstDateSlice, formatShortKst, resolveProjectAttribution, summarizeProjectNotes } from "../_lib/crmHelper.js";
+import { isPartnerAllowed, formatKstDateSlice, formatShortKst, resolveProjectAttribution, resolveProjectProduct, summarizeProjectNotes } from "../_lib/crmHelper.js";
 import { notifyCustomerStatusQuoteRequest, notifyQuoteLinkRegistered } from "../_lib/discordHelper.js";
 import { syncMobileProgressFromStatus } from "../_lib/econtractHelper.js";
 
@@ -84,7 +84,7 @@ export default async function handler(req, res) {
           phone: project.customerPhone,
           email: "",
           address: project.customerAddress,
-          product: project.product,
+          product: resolveProjectProduct(project, linkById, linkByCode),
           status: project.status,
           label: project.label,
           source: project.source,
