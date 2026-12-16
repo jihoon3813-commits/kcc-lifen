@@ -36,7 +36,7 @@ export default async function handler(req, res) {
   try {
     const body = typeof req.body === "string" ? JSON.parse(req.body) : (req.body || {});
     const rawCode = body.ch ? String(body.ch).trim() : (body.link ? String(body.link).trim() : undefined);
-    const requestId = body.requestId ? String(body.requestId).trim() : (req.headers?.["x-request-id"] ? String(req.headers["x-request-id"]).trim() : undefined);
+    const requestId = body.requestId ? String(body.requestId).trim() : (req.headers?.["x-request-id"] ? String(req.headers["x-request-id"]).trim() : (req.headers?.["x-page-view-id"] ? String(req.headers["x-page-view-id"]).trim() : undefined));
     const result = await client.mutation(api.crm.recordLandingEvent, {
       eventType: String(body.event_type || "page_view"),
       productName: body.product_name ? String(body.product_name) : "KCC 홈씨씨 창호",

@@ -1,5 +1,7 @@
 {
   "rewrites": [
+    { "source": "/green60b", "destination": "/green60b/index.html" },
+    { "source": "/green60b/", "destination": "/green60b/index.html" },
     { "source": "/green60", "destination": "/green60/index.html" },
     { "source": "/green60/", "destination": "/green60/index.html" },
     { "source": "/admin", "destination": "/admin/index.html" },

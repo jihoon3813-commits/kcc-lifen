@@ -50,7 +50,7 @@ router.post('/event', async (req, res) => {
     } = req.body || {};
 
     const rawCode = (ch || link) ? String(ch || link).trim() : undefined;
-    const reqKey = requestId ? String(requestId).trim() : (req.headers?.['x-request-id'] ? String(req.headers['x-request-id']).trim() : undefined);
+    const reqKey = requestId ? String(requestId).trim() : (req.headers?.['x-request-id'] ? String(req.headers['x-request-id']).trim() : (req.headers?.['x-page-view-id'] ? String(req.headers['x-page-view-id']).trim() : undefined));
 
     const result = await convexClient.mutation(api.crm.recordLandingEvent, {
       eventType: String(event_type || 'page_view'),

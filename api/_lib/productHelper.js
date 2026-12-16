@@ -102,7 +102,7 @@ export function formatProductsAndLinks(data, user) {
   const linkByCode = new Map(links.filter((ll) => ll.code).map((ll) => [ll.code, ll]));
 
   const formattedProducts = products.map((p) => {
-    const isGreen60 = p.code === "PROD_GREENHOME_60" || String(p.url || "").includes("/green60");
+    const isGreen60 = p.code === "PROD_GREENHOME_60" || p.code === "PROD_GREENHOME_60_B" || String(p.url || "").includes("/green60");
     const isGreen = !isGreen60 && (p.code === "PROD_GREEN" || p.code === "PROD_GREEN_BBA" || p.category === "그린리모델링" || String(p.url || "").includes("/green"));
     const productLinks = links.filter(
       (ll) => (ll.productId ? Number(ll.productId) === Number(p.prodId) : ll.productCategory === p.category)
@@ -215,6 +215,15 @@ export const DEFAULT_PRODUCTS = [
     url: "/green60",
     active: true,
   },
+  {
+    prodId: 8,
+    name: "KCC 홈씨씨 그린홈 60(B)",
+    code: "PROD_GREENHOME_60_B",
+    category: "창호",
+    description: "NS홈쇼핑 방송 이력·실제 시공 사례 반영 60개월 분납 KCC 홈씨씨 창호 · 무료 실측·할인 상담.",
+    url: "/green60b",
+    active: true,
+  },
 ];
 
 export function needsDefaultProductsSeed(data) {
@@ -229,7 +238,8 @@ export function needsDefaultProductsSeed(data) {
     !hasOrDeleted("PROD_GREEN", (p) => p.category === "그린리모델링") ||
     !hasOrDeleted("PROD_GREEN_BBA") ||
     !hasOrDeleted("PROD_WINDOW_RENTAL", (p) => p.url === "/rental") ||
-    !hasOrDeleted("PROD_GREENHOME_60", (p) => p.url === "/green60")
+    !hasOrDeleted("PROD_GREENHOME_60", (p) => p.url === "/green60") ||
+    !hasOrDeleted("PROD_GREENHOME_60_B", (p) => p.url === "/green60b")
   );
 }
 
@@ -244,7 +254,8 @@ export async function ensureDefaultProductsInConvex(convexClient, api, existingP
     } else if (
       (prod.code === "PROD_GREEN" && existing.category !== "그린리모델링") ||
       (prod.code === "PROD_WINDOW_RENTAL" && existing.url !== "/rental") ||
-      (prod.code === "PROD_GREENHOME_60" && existing.url !== "/green60")
+      (prod.code === "PROD_GREENHOME_60" && existing.url !== "/green60") ||
+      (prod.code === "PROD_GREENHOME_60_B" && existing.url !== "/green60b")
     ) {
       await convexClient.mutation(api.crm.upsertProduct, { ...prod, prodId: existing.prodId });
     }
