@@ -22,8 +22,18 @@ function resolveEventDevice(req, bodyDevice) {
     : 'PC';
 }
 
+function isPrefetchOrBot(req) {
+  const purpose = String(req.headers?.['sec-purpose'] || req.headers?.['purpose'] || req.headers?.['x-moz'] || '').toLowerCase();
+  if (purpose.includes('prefetch') || purpose.includes('prerender')) return true;
+  const ua = String(req.headers?.['user-agent'] || '');
+  return /bot|crawl|spider|slurp|headless|lighthouse|pingdom|uptimerobot|prerender/i.test(ua);
+}
+
 // 1. Track landing page view or CTA click -> Convex Production
 router.post('/event', async (req, res) => {
+  if (isPrefetchOrBot(req)) {
+    return res.status(200).json({ success: true, recorded: false, ignored: true });
+  }
   try {
     const {
       event_type = 'page_view',
@@ -34,29 +44,39 @@ router.post('/event', async (req, res) => {
       utm_source,
       utm_medium,
       utm_campaign,
+      utm_content,
       device,
+      requestId,
     } = req.body || {};
 
-    await convexClient.mutation(api.crm.recordLandingEvent, {
+    const rawCode = (ch || link) ? String(ch || link).trim() : undefined;
+    const reqKey = requestId ? String(requestId).trim() : (req.headers?.['x-request-id'] ? String(req.headers['x-request-id']).trim() : undefined);
+
+    const result = await convexClient.mutation(api.crm.recordLandingEvent, {
       eventType: String(event_type || 'page_view'),
       productName: product_name ? String(product_name) : 'KCC 홈씨씨 창호',
-      channel: ch || link || utm_source || undefined,
+      ch: rawCode,
+      channel: rawCode || (utm_source ? String(utm_source).trim() : undefined),
       partnerName: partner ? String(partner) : '직영',
       campaignName: utm_campaign ? String(utm_campaign) : undefined,
       utmSource: utm_source ? String(utm_source) : undefined,
       utmMedium: utm_medium ? String(utm_medium) : undefined,
       utmCampaign: utm_campaign ? String(utm_campaign) : undefined,
+      utmContent: utm_content ? String(utm_content) : undefined,
       device: resolveEventDevice(req, device ? String(device).trim() : ''),
+      requestId: reqKey,
     });
 
     res.json({
       success: true,
-      channel: ch || link || utm_source || '기본 랜딩(직접유입)',
-      campaign: utm_campaign || '',
+      recorded: Boolean(result?.recorded),
+      deduplicated: Boolean(result?.deduplicated),
+      channel: result?.channel || rawCode || utm_source || '직접 유입',
+      campaign: result?.campaignName || utm_campaign || '',
     });
   } catch (err) {
-    console.error('[Convex] Landing event error:', err);
-    res.status(500).json({ error: '이벤트 기록 실패' });
+    console.error('[Convex] Landing event error:', err?.code || err?.name || 'MUTATION_FAILED');
+    res.status(500).json({ success: false, recorded: false, error: '이벤트 기록 실패' });
   }
 });
 

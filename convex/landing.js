@@ -120,23 +120,58 @@ export const submitConsultation = mutation({
         matchedLink =
           allLinks.find((l) => String(l.code || "").trim().toLowerCase() === cleanCh.toLowerCase()) || null;
       }
+    } else if (gh) {
+      const uSource = String(args.utm_source || "").trim().toLowerCase();
+      const uMedium = String(args.utm_medium || "").trim().toLowerCase();
+      const uCampaign = String(args.utm_campaign || "").trim().toLowerCase();
+      const uContent = String(args.gh60Content || "").trim().toLowerCase();
+      if (uSource === "instagram" && uMedium === "paid_social" && uCampaign === "greenhome60" && uContent) {
+        const contentMap = {
+          ig01_monthly: "vxx25",
+          ig02_plan24: "vhxfk",
+          ig03_split60: "uf7w9",
+          ig04_winter: "j4qkg",
+          ig05_measure: "smbca",
+          ig06_split60_budget: "atpg6",
+          ig07_split60_draft: "kb4n2",
+          ig08_split60_move: "pfwzz",
+          ig09_plan34: "6ewbg",
+        };
+        const mappedCode = contentMap[uContent];
+        if (mappedCode) {
+          matchedLink = await ctx.db
+            .query("landingLinks")
+            .withIndex("by_code", (q) => q.eq("code", mappedCode))
+            .first();
+        }
+        if (!matchedLink) {
+          const allLinks = await ctx.db.query("landingLinks").collect();
+          const byUrl = allLinks.filter((l) => String(l.targetUrl || "").toLowerCase().includes(`utm_content=${uContent}`));
+          if (byUrl.length === 1) matchedLink = byUrl[0];
+        }
+      }
     }
     const partnerName = gh && matchedLink?.partnerName ? matchedLink.partnerName
       : args.partner && args.partner !== "직영"
       ? args.partner
       : (matchedLink?.partnerName || "직영");
-    let channel = "기본 랜딩(직접유입)";
+    const hasAnyGhTracking = Boolean(cleanCh || args.utm_source || args.utm_medium || args.utm_campaign || args.gh60Content);
+    let channel = gh ? (hasAnyGhTracking ? "소재 미확인" : "직접 유입") : "기본 랜딩(직접유입)";
     if (matchedLink?.channel) {
       channel = matchedLink.channel;
-    } else if (args.utm_source) {
-      channel = args.utm_source;
-    } else if (cleanCh) {
-      channel = cleanCh;
-    } else if (partnerName !== "직영") {
-      channel = "파트너 전용링크";
+    } else if (!gh) {
+      if (args.utm_source) {
+        channel = args.utm_source;
+      } else if (cleanCh) {
+        channel = cleanCh;
+      } else if (partnerName !== "직영") {
+        channel = "파트너 전용링크";
+      }
     }
-    const campaign = args.utm_campaign || matchedLink?.name || matchedLink?.campaign || (gh ? "greenhome60" : "");
-    const channelDisplay = campaign ? `${channel} (${campaign})` : channel;
+    const campaign = matchedLink
+      ? (matchedLink.name || matchedLink.campaign || args.utm_campaign || "greenhome60")
+      : (gh ? (hasAnyGhTracking ? "소재 미확인" : "직접 유입") : (args.utm_campaign || ""));
+    const channelDisplay = campaign && campaign !== channel ? `${channel} (${campaign})` : channel;
 
     const noteLines = [
       gh ? "[그린홈 60] 온라인 접수" : "[랜딩페이지 온라인 접수]",

@@ -5059,7 +5059,7 @@ function renderLandingLinksRows(links) {
         </div>
       </td>
       <td data-label="전환율">
-        <span class="badge ${ll.conversionRate > 0 ? 'green' : 'gray'}">${ll.conversionRate}%</span>
+        <span class="badge ${ll.views > 0 && ll.conversionRate > 0 ? 'green' : 'gray'}">${ll.views > 0 && ll.conversionRate !== null && ll.conversionRate !== undefined ? Number(ll.conversionRate).toFixed(1) + '%' : '—'}</span>
       </td>
       <td class="card-actions">
         <div class="actions">
@@ -5707,7 +5707,7 @@ function getLiveAnalyticsSnapshot() {
   });
   const channels = [...chMap.values()].map(ch => ({
     ...ch,
-    conversionRate: 0,
+    conversionRate: ch.views > 0 ? Number(((ch.leads / ch.views) * 100).toFixed(1)) : null,
     sharePct: cs.length ? Math.round((ch.leads / cs.length) * 100) : 0
   })).sort((a, b) => b.leads - a.leads);
   return {
@@ -5777,11 +5777,15 @@ function statsPage(){
       <section class="panel"><div class="panel-head"><div><h3>광고채널별 고객 유입 비중</h3><p>방문·상담 접수 실시간 집계</p></div>${badge('실시간 집계', 'green')}</div><div class="panel-pad">${channels.length ? channels.map((ch, idx) => `<div class="bar-row"><span title="${esc(ch.channel)}">${esc(ch.channel)}</span><div class="bar-track"><div class="bar-fill" style="width:${Math.max(4, ch.sharePct)}%;background:${barColors[idx % barColors.length]}"></div></div><b>${ch.leads}건 (${ch.sharePct}%)</b></div>`).join('') : '<div class="empty">집계된 유입 채널 데이터가 없습니다.</div>'}<div class="panel-caption">상품관리에서 채널별 복제 링크를 만들어 배포하면 채널이 자동 구분됩니다.</div></div></section>
     </div>` +
     `<section class="panel" style="margin-top:20px">
-      <div class="panel-head"><div><h3>복제 광고링크(캠페인)별 전환 성과</h3><p>어디에 넣은 광고 링크가 가장 많은 방문과 상담·계약으로 이어졌는지 비교하세요.</p></div>${btn('링크 관리로 이동', 'go-products-links', 'link', 'sm soft')}</div>
+      <div class="panel-head"><div><h3>복제 광고링크(캠페인)별 전환 성과</h3><p>선택 기간 조회 대비 접수 기준으로 광고 링크별 방문·상담·계약 성과를 비교하세요.</p></div>${btn('링크 관리로 이동', 'go-products-links', 'link', 'sm soft')}</div>
       <div class="table-wrap">
         <table class="mobile-card-table">
           <thead><tr><th>광고채널</th><th>캠페인 / 복제 링크명</th><th>상품 · 귀속</th><th>방문 수</th><th>상담 접수</th><th>견적 발행</th><th>계약 체결</th><th>상담 전환율</th><th>관리</th></tr></thead>
-          <tbody>${links.length ? links.map(ll => `<tr>
+          <tbody>${links.length ? links.map(ll => {
+            const hasViews = Number(ll.views) > 0 && ll.conversionRate !== null && ll.conversionRate !== undefined;
+            const rateLabel = hasViews ? Number(ll.conversionRate).toFixed(1) + '%' : '—';
+            const rateTone = hasViews && Number(ll.conversionRate) > 0 ? 'green' : 'gray';
+            return `<tr>
             <td data-label="광고채널"><span class="ch-pill ${channelTone(ll.channel)}">${esc(ll.channel)}</span></td>
             <td class="card-primary"><b>${esc(ll.name)}</b><small style="color:#64748b">?ch=${esc(ll.code)}</small></td>
             <td data-label="상품 · 귀속">${esc(ll.productCategory)} · ${esc(ll.partnerName)}</td>
@@ -5789,9 +5793,10 @@ function statsPage(){
             <td data-label="상담 접수"><b>${num(ll.leads)}건</b></td>
             <td data-label="견적 발행">${num(ll.quotes)}건</td>
             <td data-label="계약 체결">${num(ll.contracts)}건</td>
-            <td data-label="상담 전환율">${badge(ll.conversionRate + '%', ll.conversionRate > 0 ? 'green' : 'gray')}</td>
+            <td data-label="상담 전환율">${badge(rateLabel, rateTone)}</td>
             <td class="card-actions"><div class="actions"><button type="button" class="btn sm soft" data-action="jump-link-customers" data-id="${ll.id}">${icon('users')}유입 고객</button></div></td>
-          </tr>`).join('') : '<tr><td colspan="9"><div class="empty">등록된 복제 광고링크가 없습니다. [상품관리]에서 링크를 복제해 주세요.</div></td></tr>'}</tbody>
+          </tr>`;
+          }).join('') : '<tr><td colspan="9"><div class="empty">등록된 복제 광고링크가 없습니다. [상품관리]에서 링크를 복제해 주세요.</div></td></tr>'}</tbody>
         </table>
       </div>
     </section>` +

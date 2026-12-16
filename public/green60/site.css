@@ -425,20 +425,16 @@ body:has(dialog[open]){overflow:hidden}
 .receipt h3{font-size:1.46rem;margin:12px 0}
 .reference{font-weight:720;color:var(--accent);font-size:1.2rem;margin-bottom:10px}
 #receiptText{color:#475c51;margin-inline:auto;max-width:348px}
-#metrics{position:fixed;left:0;right:0;bottom:0;background:white;z-index:15;border-top:1px solid var(--line);box-shadow:0 -5px 35px #0d402b12}
-.metrics-inner,.metrics-inner>div{display:flex;align-items:center;justify-content:space-between;gap:14px}
-.metrics-inner{padding:15px 0 calc(15px + env(safe-area-inset-bottom));max-width:1110px;color:#3e5046;font-size:.94rem}
-.metrics-inner b{color:#19372d;margin-right:.5rem}
-.metrics-inner button{white-space:nowrap;padding:9px 20px;background:#eef5f0;border-radius:9px;color:#194739;font-weight:630}
-.metrics-inner #allow{background:#00774b;color:#fff}
+.optional-metrics{margin-top:8px}
+.optional-metrics label{font-size:.88rem;color:var(--muted)}
+.optional-metrics input{width:17px;height:17px}
+.metrics-note{font-size:.82rem;color:var(--muted);margin:4px 0 0 25px;line-height:1.45}
+.metrics-status{font-size:.9rem;font-weight:640;color:var(--pine);background:var(--mint);padding:10px 13px;border-radius:10px}
+.metrics-actions{display:flex;gap:10px;margin-top:20px}
+.metrics-actions button{flex:1;min-height:48px;border-radius:12px;font-weight:660;text-align:center}
+.metrics-actions .btn-decline{background:#eef5f0;color:#194739}
+.metrics-actions .pill{margin-top:0}
 #settings{margin-top:12px}
-@media(max-width:760px){
- .case-tags{max-height:420px;overflow-y:auto;padding-right:4px}
- .metrics-inner{display:block;padding-top:11px;font-size:.89rem}
- .metrics-inner>div{margin-top:9px;gap:9px}
- .metrics-inner button{flex:1;text-align:center;font-size:.95rem}
- body:has(#metrics:not([hidden])) .dock{display:none}
-}
 
 /* Additional sections: Six Reasons, Window Performance, Double Low-E, Cases, Day Plan, Warranty, Extra Benefits, Flow */
 .reasons{background:#f7faf8}

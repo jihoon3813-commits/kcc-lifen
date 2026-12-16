@@ -3,8 +3,9 @@
   'use strict';
   const pixel='998877906026729', container='GTM-5HV665KM';
   const url=new URL(location.href), params=url.searchParams;
+  const isAutomated=/bot|crawl|spider|slurp|headless|lighthouse|prerender/i.test(navigator.userAgent||'')||Boolean(navigator.webdriver);
   const live=['https://www.kcc-life.com','https://kcc-life.com'].includes(url.origin) &&
-    /^\/green60(?:\/index\.html|\/)?$/.test(url.pathname) && !params.getAll('preview').includes('1');
+    /^\/green60(?:\/index\.html|\/)?$/.test(url.pathname) && !params.getAll('preview').includes('1') && !isAutomated;
   const id=k=>document.getElementById(k);
   const key=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
   const read=(k,local=false)=>{try{return (local?localStorage:sessionStorage).getItem(k)}catch{return null}};
@@ -14,27 +15,44 @@
     return /^[\p{L}\p{N}_ .()\-+|]{1,100}$/u.test(s) && !/01[016789][ -]?\d{3,4}[ -]?\d{4}/.test(s)?s:'';
   };
   const incoming=['ch','partner','utm_source','utm_medium','utm_campaign','utm_content','utm_term'];
-  const attrKey='gh60.source.v1';
   function attribution(){
     if(!live) return {};
     const explicit=[...incoming,'link','fbclid','gclid'].some(k=>params.has(k));
-    let cached={};
-    if(!explicit)try{cached=JSON.parse(read(attrKey))||{}}catch{}
+    if(!explicit) return {};
     const tags={};
     for(const name of incoming){
-      const raw=explicit?(params.get(name)||(name==='ch'?params.get('link'):'')):cached[name];
+      const raw=params.get(name)||(name==='ch'?params.get('link'):'');
       tags[name]=tag(raw);
     }
-    if(explicit) write(attrKey,JSON.stringify(tags));
     return tags;
   }
   const source=attribution();
   const landing='greenhome';
   const choices='gh60.metrics.v1';
-  const metrics=id('metrics'), settings=id('settings');
+  const CONSENT_TTL_MS=180*24*60*60*1000;
+  const settings=id('settings'), metricsDialog=id('metricsInfo'), statusText=id('metricsStatusText');
   const counted=new Set();
-  let activated=false;
-  let consent=live&&read(choices,true)==='allow';
+  let activated=false, pageViewTriggered=false;
+
+  function readConsent(){
+    if(!live) return false;
+    const raw=read(choices,true);
+    if(!raw) return false;
+    if(raw==='allow') return true;
+    if(raw==='deny') return false;
+    try{
+      const parsed=JSON.parse(raw);
+      if(parsed && parsed.scope==='gh60-metrics-v1' && typeof parsed.ts==='number' && (Date.now()-parsed.ts)<CONSENT_TTL_MS){
+        return parsed.status==='allow';
+      }
+    }catch{}
+    return false;
+  }
+  function saveConsent(allowed){
+    write(choices,JSON.stringify({status:allowed?'allow':'deny',scope:'gh60-metrics-v1',ts:Date.now()}),true);
+  }
+  let consent=readConsent();
+
   function appendScript(src){
     const script=document.createElement('script');
     script.async=true;
@@ -63,6 +81,33 @@
       }
     } catch {}
   }
+  function signalGoogle(value){
+    function gtag(){window.dataLayer.push(arguments)}
+    gtag('consent','update',{ad_storage:value,analytics_storage:value,ad_user_data:value,ad_personalization:'denied'});
+  }
+  function syncMetricsUI(){
+    document.querySelectorAll('input[name="metricsConsent"]').forEach(cb=>{cb.checked=consent});
+    if(statusText){
+      statusText.textContent=consent?'현재 상태: 광고 성과 측정 허용됨':'현재 상태: 광고 성과 측정 미동의 (상담 신청 가능)';
+    }
+  }
+  function setConsent(allowed){
+    const next=Boolean(allowed);
+    saveConsent(next);
+    consent=next;
+    syncMetricsUI();
+    if(!live) return;
+    if(next){
+      if(activated){
+        try{window.fbq('consent','grant')}catch{}
+        try{signalGoogle('granted')}catch{}
+      }else boot();
+    }else if(activated){
+      try{window.fbq('consent','revoke')}catch{}
+      try{signalGoogle('denied')}catch{}
+    }
+  }
+
   const valid=r=>r?.success===true && r.persisted===true && Number.isSafeInteger(r.receiptId) &&
     r.receiptId>0 && r.programType===landing && typeof r.alreadySubmitted==='boolean';
   function conversion(result){
@@ -95,32 +140,56 @@
     if(reply?.conflict)return {conflict:true};
     return valid(reply)?reply:null;
   }
-  window.GreenHome60=Object.freeze({key,submit,conversion,live});
-  if(!live)return;
-  const device=innerWidth<=760||/Android|iPhone|iPad|Mobile|Tablet/i.test(navigator.userAgent)?'모바일':'PC';
-  const {ch,partner,utm_source,utm_medium,utm_campaign}=source;
-  void post('/api/landing/event',{event_type:'page_view',product_name:'그린홈 60',device,
-    ch:ch||utm_source||'기본 랜딩(직접유입)',partner,utm_source,utm_medium,utm_campaign:utm_campaign||(!ch?'greenhome60':'')},8000);
-  settings.hidden=false;
-  settings.onclick=()=>{metrics.hidden=false;id('decline').focus()};
-  id('allow').onclick=()=>{
-    write(choices,'allow',true);metrics.hidden=true;consent=true;
-    if(activated) {
-      try{window.fbq('consent','grant')}catch{}
-      try{signalGoogle('granted')}catch{}
-    }else boot();
-  };
-  function signalGoogle(value){
-    function gtag(){window.dataLayer.push(arguments)}
-    gtag('consent','update',{ad_storage:value,analytics_storage:value,ad_user_data:value,ad_personalization:'denied'});
+  window.GreenHome60=Object.freeze({
+    key,submit,conversion,live,
+    getConsent:()=>consent,setConsent,syncMetricsUI
+  });
+
+  if(settings && metricsDialog){
+    settings.hidden=false;
+    settings.onclick=()=>{syncMetricsUI();metricsDialog.showModal()};
   }
-  id('decline').onclick=()=>{
-    consent=false;write(choices,'deny',true);metrics.hidden=true;
-    if(activated) {
-      try{window.fbq('consent','revoke')}catch{}
-      try{signalGoogle('denied')}catch{}
-    }
-  };
+  const allowBtn=id('allow'), declineBtn=id('decline');
+  if(allowBtn) allowBtn.onclick=()=>{setConsent(true);metricsDialog?.close()};
+  if(declineBtn) declineBtn.onclick=()=>{setConsent(false);metricsDialog?.close()};
+  syncMetricsUI();
+
+  if(!live)return;
   if(consent) boot();
-  else if(read(choices,true)!=='deny')metrics.hidden=false;
+
+  const pageViewRequestId=key();
+  async function sendPageView(){
+    if(pageViewTriggered || document.visibilityState!=='visible' || window.__gh60PageViewSent) return;
+    pageViewTriggered=true;
+    window.__gh60PageViewSent=true;
+    const device=innerWidth<=760||/Android|iPhone|iPad|Mobile|Tablet/i.test(navigator.userAgent)?'모바일':'PC';
+    const {ch,partner,utm_source,utm_medium,utm_campaign,utm_content}=source;
+    const payload={
+      event_type:'page_view',
+      product_name:'그린홈 60',
+      device,
+      requestId:pageViewRequestId,
+      ...(ch?{ch}:{}),
+      ...(partner?{partner}:{}),
+      ...(utm_source?{utm_source}:{}),
+      ...(utm_medium?{utm_medium}:{}),
+      ...(utm_campaign?{utm_campaign}:{}),
+      ...(utm_content?{utm_content}:{})
+    };
+    const res=await post('/api/landing/event',payload,8000);
+    if(!res || !res.success){
+      setTimeout(()=>{if(document.visibilityState==='visible') void post('/api/landing/event',payload,8000)},1500);
+    }
+  }
+  if(document.visibilityState==='visible'){
+    void sendPageView();
+  }else{
+    const onVis=()=>{
+      if(document.visibilityState==='visible'){
+        document.removeEventListener('visibilitychange',onVis);
+        void sendPageView();
+      }
+    };
+    document.addEventListener('visibilitychange',onVis);
+  }
 })();

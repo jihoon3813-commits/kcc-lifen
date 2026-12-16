@@ -92,14 +92,22 @@ window.addEventListener('hashchange',revealWarranty);
 el('[href="#warranty"]').addEventListener('click',()=>el('#warranty').open=true);
 revealWarranty();
 const cta=el('.hero-cta'),contact=el('#contact'),mobile=el('.dock');
+function isFormTyping(){
+  if(consultModal?.open) return true;
+  const active=document.activeElement;
+  return Boolean(active && active.matches && active.matches('input,select,textarea'));
+}
 function setDock(){
   const planAction=el('#priceCTA').getBoundingClientRect();
   const planInView=planAction.top>64 && planAction.bottom<=innerHeight-4;
-  const show=innerWidth<=760 && !planInView && cta.getBoundingClientRect().bottom<55 && contact.getBoundingClientRect().top>innerHeight*.70;
+  const show=innerWidth<=760 && !isFormTyping() && !planInView && cta.getBoundingClientRect().bottom<55 && contact.getBoundingClientRect().top>innerHeight*.70;
   if (show===mobile.hidden) mobile.hidden=!show;
 }
 addEventListener('scroll',setDock,{passive:true});
-addEventListener('resize',setDock);setDock();
+addEventListener('resize',setDock);
+document.addEventListener('focusin',setDock);
+document.addEventListener('focusout',()=>setTimeout(setDock,50));
+setDock();
 const pageSections=all('main>section'), menuItems=all('#nav a');
 let previous;
 function markSection(){
@@ -111,9 +119,13 @@ function markSection(){
 window.addEventListener('scroll',markSection,{passive:true});
 window.addEventListener('resize',markSection);
 markSection();
-const privacy=el('#privacyInfo');
+const privacy=el('#privacyInfo'), metricsInfo=el('#metricsInfo');
 all('[data-privacy]').forEach(b=>b.onclick=()=>privacy.showModal());
 privacy.addEventListener('click',e=>{if(e.target===privacy||e.target.closest('.close,[data-close]')) privacy.close()});
+if(metricsInfo){
+  all('[data-metrics-info]').forEach(b=>b.onclick=()=>{api?.syncMetricsUI?.();metricsInfo.showModal()});
+  metricsInfo.addEventListener('click',e=>{if(e.target===metricsInfo||e.target.closest('.close,[data-close]')) metricsInfo.close()});
+}
 const api=window.GreenHome60;
 let busy=false;
 function setupConsultForm({formEl, receiptEl, previewEl, submitEl, errorEl, headingEl, numberEl, textEl, isModal=false}){
@@ -147,6 +159,7 @@ function setupConsultForm({formEl, receiptEl, previewEl, submitEl, errorEl, head
     }
     pendingKey=lastBody='';
     formEl.reset();
+    api?.syncMetricsUI?.();
     receiptEl.hidden=false;
     receiptEl.focus({preventScroll:true});
     if(!isModal) receiptEl.scrollIntoView({block:'center'});
@@ -155,6 +168,11 @@ function setupConsultForm({formEl, receiptEl, previewEl, submitEl, errorEl, head
     if(previewEl) previewEl.hidden=api.live;
     submitEl.disabled=false;
     submitEl.textContent=api.live?'무료 상담 신청하기':'신청 화면 체험하기';
+    const metricsCb=formEl.elements.metricsConsent;
+    if(metricsCb){
+      metricsCb.checked=Boolean(api.getConsent?.());
+      metricsCb.addEventListener('change',()=>api.setConsent?.(metricsCb.checked));
+    }
     formEl.addEventListener('submit',async e=>{
       e.preventDefault();
       if(formBusy || formEl.hidden)return;

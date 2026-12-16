@@ -747,48 +747,147 @@ export const deleteLandingLink = mutation({
   },
 });
 
+const GH60_UTM_CONTENT_TO_CODE = {
+  ig01_monthly: "vxx25",
+  ig02_plan24: "vhxfk",
+  ig03_split60: "uf7w9",
+  ig04_winter: "j4qkg",
+  ig05_measure: "smbca",
+  ig06_split60_budget: "atpg6",
+  ig07_split60_draft: "kb4n2",
+  ig08_split60_move: "pfwzz",
+  ig09_plan34: "6ewbg",
+};
+
+async function resolveLandingLinkForEvent(ctx, args) {
+  const cleanCode = args.ch ? String(args.ch).trim() : (args.channel ? String(args.channel).trim() : "");
+  if (args.landingLinkId) {
+    const byId = await ctx.db
+      .query("landingLinks")
+      .withIndex("by_linkId", (q) => q.eq("linkId", args.landingLinkId))
+      .first();
+    if (byId) return { link: byId, hadCode: Boolean(cleanCode) };
+  }
+  if (cleanCode) {
+    let byCode = await ctx.db
+      .query("landingLinks")
+      .withIndex("by_code", (q) => q.eq("code", cleanCode))
+      .first();
+    if (!byCode) {
+      const allLinks = await ctx.db.query("landingLinks").collect();
+      byCode = allLinks.find((l) => String(l.code || "").trim().toLowerCase() === cleanCode.toLowerCase()) || null;
+    }
+    return { link: byCode, hadCode: true };
+  }
+
+  // 유효한 ch/link가 없을 때만 허용된 UTM 조합이 단일 소재와 정확히 일치하는지 확인
+  const utmSource = String(args.utmSource || "").trim().toLowerCase();
+  const utmMedium = String(args.utmMedium || "").trim().toLowerCase();
+  const utmCampaign = String(args.utmCampaign || "").trim().toLowerCase();
+  const utmContent = String(args.utmContent || "").trim().toLowerCase();
+  if (utmSource === "instagram" && utmMedium === "paid_social" && utmCampaign === "greenhome60" && utmContent) {
+    const mappedCode = GH60_UTM_CONTENT_TO_CODE[utmContent];
+    if (mappedCode) {
+      const byMapped = await ctx.db
+        .query("landingLinks")
+        .withIndex("by_code", (q) => q.eq("code", mappedCode))
+        .first();
+      if (byMapped) return { link: byMapped, hadCode: false };
+    }
+    const allLinks = await ctx.db.query("landingLinks").collect();
+    const matchedByUrl = allLinks.filter((l) => {
+      const url = String(l.targetUrl || "").toLowerCase();
+      return url.includes(`utm_content=${utmContent}`);
+    });
+    if (matchedByUrl.length === 1) {
+      return { link: matchedByUrl[0], hadCode: false };
+    }
+  }
+  return { link: null, hadCode: false };
+}
+
 export const recordLandingEvent = mutation({
   args: {
     eventType: v.string(),
     productName: v.optional(v.string()),
     channel: v.optional(v.string()),
+    ch: v.optional(v.string()),
     partnerName: v.optional(v.string()),
     landingLinkId: v.optional(v.number()),
     campaignName: v.optional(v.string()),
     utmSource: v.optional(v.string()),
     utmMedium: v.optional(v.string()),
     utmCampaign: v.optional(v.string()),
+    utmContent: v.optional(v.string()),
     device: v.optional(v.string()),
+    requestId: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const now = new Date().toISOString();
-    const cleanChannelArg = args.channel ? String(args.channel).trim() : undefined;
-    let resolvedLink = null;
-    if (args.landingLinkId) {
-      resolvedLink = await ctx.db
-        .query("landingLinks")
-        .withIndex("by_linkId", (q) => q.eq("linkId", args.landingLinkId))
+    const nowMs = Date.now();
+    const now = new Date(nowMs).toISOString();
+    const cleanRequestId = args.requestId ? String(args.requestId).trim() : "";
+
+    if (cleanRequestId) {
+      const existingDedup = await ctx.db
+        .query("landingEventDedups")
+        .withIndex("by_requestId", (q) => q.eq("requestId", cleanRequestId))
         .first();
-    } else if (cleanChannelArg) {
-      resolvedLink = await ctx.db
-        .query("landingLinks")
-        .withIndex("by_code", (q) => q.eq("code", cleanChannelArg))
-        .first();
+      if (existingDedup) {
+        return { success: true, recorded: false, deduplicated: true };
+      }
+      // 만료된 단기 중복 키 소량 정리 (트랜잭션 부하 방지)
+      const expired = await ctx.db
+        .query("landingEventDedups")
+        .withIndex("by_expiresAt", (q) => q.lt("expiresAt", nowMs))
+        .take(10);
+      for (const item of expired) {
+        await ctx.db.delete(item._id);
+      }
+      await ctx.db.insert("landingEventDedups", {
+        requestId: cleanRequestId,
+        expiresAt: nowMs + 24 * 60 * 60 * 1000,
+      });
     }
 
-    const resolvedChannelName = resolvedLink?.channel || args.utmSource || cleanChannelArg;
-    const resolvedCampaignName = args.campaignName || args.utmCampaign || resolvedLink?.name || resolvedLink?.campaign;
-    const resolvedPartnerName =
-      args.partnerName && args.partnerName !== "직영"
-        ? args.partnerName
-        : (resolvedLink?.partnerName || args.partnerName || "직영");
+    const { link: resolvedLink, hadCode } = await resolveLandingLinkForEvent(ctx, args);
+    const hasAnyUtm = Boolean(args.utmSource || args.utmMedium || args.utmCampaign || args.utmContent);
+    const isGreenHome = String(args.productName || "").includes("그린홈");
+
+    let resolvedChannelName;
+    let resolvedCampaignName;
+    let resolvedPartnerName;
+
+    if (resolvedLink) {
+      resolvedChannelName = resolvedLink.channel || "인스타그램";
+      resolvedCampaignName = resolvedLink.name || resolvedLink.campaign || args.utmCampaign;
+      resolvedPartnerName = resolvedLink.partnerName || "직영";
+    } else if (isGreenHome) {
+      if (hadCode || hasAnyUtm) {
+        resolvedChannelName = "소재 미확인";
+        resolvedCampaignName = "소재 미확인";
+      } else {
+        resolvedChannelName = "직접 유입";
+        resolvedCampaignName = "직접 유입";
+      }
+      resolvedPartnerName = "직영";
+    } else {
+      const cleanChannelArg = args.channel ? String(args.channel).trim() : undefined;
+      resolvedChannelName = args.utmSource || cleanChannelArg;
+      resolvedCampaignName = args.campaignName || args.utmCampaign;
+      resolvedPartnerName = args.partnerName || "직영";
+    }
 
     await ctx.db.insert("landingEvents", {
-      ...args,
+      eventType: args.eventType,
+      productName: args.productName,
       channel: resolvedChannelName,
       campaignName: resolvedCampaignName,
       partnerName: resolvedPartnerName,
-      landingLinkId: args.landingLinkId ?? resolvedLink?.linkId,
+      landingLinkId: resolvedLink?.linkId,
+      utmSource: args.utmSource,
+      utmMedium: args.utmMedium,
+      utmCampaign: args.utmCampaign,
+      device: args.device,
       createdAt: now,
     });
     if (resolvedLink && (args.eventType === "view" || args.eventType === "page_view")) {
@@ -797,7 +896,14 @@ export const recordLandingEvent = mutation({
         updatedAt: now,
       });
     }
-    return { success: true };
+    return {
+      success: true,
+      recorded: true,
+      deduplicated: false,
+      channel: resolvedChannelName,
+      campaignName: resolvedCampaignName,
+      landingLinkId: resolvedLink?.linkId ?? null,
+    };
   },
 });
 

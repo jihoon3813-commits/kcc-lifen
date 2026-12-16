@@ -239,3 +239,211 @@ export function resolveProjectProduct(project, linkById, linkByCode) {
 
   return project?.product || "창호";
 }
+
+export function inAnalyticsPeriod(isoStr, period, nowMs = Date.now()) {
+  if (period === "all") return true;
+  const dateStr = formatKstDateSlice(isoStr);
+  if (!dateStr) return false;
+  const nowKst = formatKstDateSlice(new Date(nowMs).toISOString());
+  if (period === "1") return dateStr === nowKst;
+  const days = Math.max(1, parseInt(period, 10) || 30);
+  const cutoff = formatKstDateSlice(new Date(nowMs - (days - 1) * 86400000).toISOString());
+  return dateStr >= cutoff;
+}
+
+export function buildAnalyticsOverview({
+  period = "30",
+  allProjects = [],
+  allEvents = [],
+  allLinks = [],
+  allContracts = [],
+  publishedQuotes = [],
+  quoteViews = [],
+  isProjectAllowed = () => true,
+  isEventAllowed = () => true,
+  nowMs = Date.now(),
+}) {
+  const projects = allProjects.filter((p) => isProjectAllowed(p) && inAnalyticsPeriod(p.createdAt, period, nowMs));
+  const events = allEvents.filter((e) => isEventAllowed(e) && inAnalyticsPeriod(e.createdAt, period, nowMs));
+
+  const projectIds = new Set(projects.map((p) => Number(p.projectId)));
+  const contracts = allContracts.filter(
+    (c) => projectIds.has(Number(c.projectId)) || (isProjectAllowed === (() => true) && inAnalyticsPeriod(c.createdAt, period, nowMs))
+  );
+  const contractedProjectIds = new Set(contracts.map((c) => Number(c.projectId)));
+  const quotedProjectIds = new Set(
+    publishedQuotes.filter((q) => projectIds.has(Number(q.projectId))).map((q) => Number(q.projectId))
+  );
+  const viewedProjectIds = new Set(
+    quoteViews.filter((v) => quotedProjectIds.has(Number(v.projectId))).map((v) => Number(v.projectId))
+  );
+
+  const isPageView = (e) => e.eventType === "page_view" || e.eventType === "view";
+  const pageViewEvents = events.filter(isPageView);
+  const totalViews = pageViewEvents.length;
+  const totalCustomers = projectIds.size;
+  const quotedCustomers = quotedProjectIds.size;
+  const viewedCustomers = viewedProjectIds.size;
+  const totalContracts = contracts.length;
+  const paidContracts = contracts.filter((c) => c.status === "signed" || c.status === "completed").length;
+  const totalRevenue = contracts
+    .filter((c) => c.status !== "cancelled")
+    .reduce((sum, c) => sum + Number(c.totalAmount || 0), 0);
+
+  const trendDays = period === "1" ? 1 : period === "7" ? 7 : 14;
+  const trend = [];
+  for (let i = trendDays - 1; i >= 0; i--) {
+    const day = formatKstDateSlice(new Date(nowMs - i * 86400000).toISOString());
+    trend.push({
+      day,
+      label: day.slice(5),
+      views: allEvents.filter((e) => isEventAllowed(e) && isPageView(e) && formatKstDateSlice(e.createdAt) === day).length,
+      leads: new Set(
+        allProjects
+          .filter((p) => isProjectAllowed(p) && formatKstDateSlice(p.createdAt) === day)
+          .map((p) => Number(p.projectId))
+      ).size,
+    });
+  }
+
+  const linkById = new Map(allLinks.map((l) => [Number(l.linkId), l]));
+  const linkByCode = new Map(allLinks.map((l) => [String(l.code || "").trim(), l]));
+  const channelMap = new Map();
+
+  for (const p of projects) {
+    const ch = resolveProjectAttribution(p, linkById, linkByCode).adChannel || "직접 유입";
+    if (!channelMap.has(ch)) {
+      channelMap.set(ch, { channel: ch, views: 0, leads: 0, quotes: 0, contracts: 0 });
+    }
+    const entry = channelMap.get(ch);
+    entry.leads += 1;
+    const pid = Number(p.projectId);
+    if (quotedProjectIds.has(pid)) entry.quotes += 1;
+    if (contractedProjectIds.has(pid)) entry.contracts += 1;
+  }
+
+  for (const e of pageViewEvents) {
+    const evLink =
+      (e.landingLinkId ? linkById.get(Number(e.landingLinkId)) : null) ||
+      (e.channel ? linkByCode.get(String(e.channel).trim()) : null) ||
+      null;
+    const ch = evLink?.channel || e.channel || e.utmSource || "직접 유입";
+    if (!channelMap.has(ch)) {
+      channelMap.set(ch, { channel: ch, views: 0, leads: 0, quotes: 0, contracts: 0 });
+    }
+    channelMap.get(ch).views += 1;
+  }
+
+  const channels = Array.from(channelMap.values()).map((c) => ({
+    ...c,
+    conversionRate: c.views > 0 ? Number(((c.leads / c.views) * 100).toFixed(1)) : null,
+    sharePct: totalCustomers > 0 ? Math.round((c.leads / totalCustomers) * 100) : 0,
+  }));
+
+  const landingLinks = allLinks.map((ll) => {
+    const llId = Number(ll.linkId);
+    const llCode = String(ll.code || "").trim();
+    const linkProjs = projects.filter(
+      (p) => Number(p.landingLinkId) === llId || String(p.source || "").trim() === llCode
+    );
+    const uniqueLeadIds = new Set(linkProjs.map((p) => Number(p.projectId)));
+    const views = pageViewEvents.filter(
+      (e) => Number(e.landingLinkId) === llId || (!e.landingLinkId && String(e.channel || "").trim() === llCode)
+    ).length;
+    const leads = uniqueLeadIds.size;
+    const quotes = Array.from(uniqueLeadIds).filter((pid) => quotedProjectIds.has(pid)).length;
+    const linkContracts = Array.from(uniqueLeadIds).filter((pid) => contractedProjectIds.has(pid)).length;
+    const conversionRate = views > 0 ? Number(((leads / views) * 100).toFixed(1)) : null;
+
+    return {
+      id: ll.linkId,
+      code: ll.code,
+      name: ll.name,
+      channel: ll.channel,
+      medium: "",
+      productName: "KCC 홈씨씨 창호",
+      productCategory: String(ll.targetUrl || "").includes("/green60") ? "그린홈60" : "창호",
+      partnerName: ll.partnerName || "직영",
+      targetUrl: ll.targetUrl || "/landing/",
+      isActive: Boolean(ll.active),
+      views,
+      leads,
+      quotes,
+      contracts: linkContracts,
+      conversionRate,
+    };
+  });
+
+  const recentEvents = allEvents
+    .filter(isEventAllowed)
+    .slice(-20)
+    .reverse()
+    .map((ev, idx) => {
+      const evLink =
+        (ev.landingLinkId ? linkById.get(Number(ev.landingLinkId)) : null) ||
+        (ev.channel ? linkByCode.get(String(ev.channel).trim()) : null) ||
+        null;
+      const chName = evLink?.channel || ev.channel || ev.utmSource || "직접 유입";
+      const rawName = evLink?.name || ev.campaignName || ev.utmCampaign || "";
+      const displayCampaign = evLink?.name && evLink?.channel && !String(evLink.name).startsWith(evLink.channel)
+        ? `${evLink.channel} / ${evLink.name}`
+        : rawName;
+
+      return {
+        id: idx + 1,
+        createdAt: ev.createdAt,
+        productName: ev.productName || "KCC 홈씨씨 창호",
+        channel: chName,
+        campaignName: displayCampaign,
+        partnerName: evLink?.partnerName || ev.partnerName || "직영",
+        ipMasked: "-",
+        device: ev.device || "미분류(웹)",
+        eventType: ev.eventType,
+        eventLabel: isPageView(ev) ? "페이지 방문" : ev.eventType,
+      };
+    });
+
+  const mobileViews = pageViewEvents.filter((e) => e.device === "모바일").length;
+  const pcViews = pageViewEvents.filter((e) => e.device === "PC").length;
+  const unknownViews = Math.max(0, totalViews - mobileViews - pcViews);
+  const devices = [
+    {
+      device: "모바일",
+      views: mobileViews,
+      sharePct: totalViews ? Math.round((mobileViews / totalViews) * 100) : 0,
+    },
+    {
+      device: "PC",
+      views: pcViews,
+      sharePct: totalViews ? Math.round((pcViews / totalViews) * 100) : 0,
+    },
+    ...(unknownViews > 0
+      ? [
+          {
+            device: "기존(미분류)",
+            views: unknownViews,
+            sharePct: totalViews ? Math.round((unknownViews / totalViews) * 100) : 0,
+          },
+        ]
+      : []),
+  ];
+
+  return {
+    period,
+    summary: {
+      totalViews,
+      totalCustomers,
+      quotedCustomers,
+      viewedCustomers,
+      totalContracts,
+      paidContracts,
+      totalRevenue,
+    },
+    trend,
+    channels,
+    landingLinks,
+    products: [],
+    devices,
+    recentEvents,
+  };
+}

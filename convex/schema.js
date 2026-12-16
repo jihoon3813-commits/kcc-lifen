@@ -287,6 +287,14 @@ export default defineSchema({
     createdAt: v.optional(v.string()),
   }).index("by_eventType", ["eventType"]),
 
+  // 18-1. 랜딩 이벤트 중복 방지 키 (재시도용 단기 보관, 개인·상담 정보와 무관)
+  landingEventDedups: defineTable({
+    requestId: v.string(),
+    expiresAt: v.number(),
+  })
+    .index("by_requestId", ["requestId"])
+    .index("by_expiresAt", ["expiresAt"]),
+
   // 19. 견적서 열람 이력
   quoteViews: defineTable({
     projectId: v.number(),
