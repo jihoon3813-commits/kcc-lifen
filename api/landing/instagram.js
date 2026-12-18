@@ -44,14 +44,13 @@ const sizeOf=value=>{
  check(m,'CHECK_SIZE');const n=+m[1];
  return n<20?'20평 미만':n>=50?'50평 이상':String(Math.floor(n/10)*10)+'평대';
 };
-function convert(lead,cfg,test=false){
+function convert(lead,cfg){
  const lid=String(lead.id||'');
  check(/^\d{5,30}$/.test(lid)&&String(lead.form_id)===cfg.form,'FORM_OR_ID');
  check(cfg.consentForm===cfg.form && cfg.form,'VERIFY_CONSENT_FORM');
  const adId=String(lead.ad_id||'');
- if(test)check(!adId&&lid===process.env.KCC_IG_TEST_ID,'FORM_OR_ID');
- else check(/^\d{5,30}$/.test(adId)&&Object.hasOwn(cfg.ads,adId),'UNKNOWN_AD');
- const a=test?{ch:'ig_test_only',purpose:'cost',tag:'TEST_ONLY',campaign:'연동테스트'}:cfg.ads[adId];
+ check(/^\d{5,30}$/.test(adId)&&Object.hasOwn(cfg.ads,adId),'UNKNOWN_AD');
+ const a=cfg.ads[adId];
  check(a&&/^[a-zA-Z0-9_-]{3,50}$/.test(a.ch)&&['cost','measure'].includes(a.purpose),'UNKNOWN_AD');
  const fields=lead.field_data||[];
  const get=(...options)=>String(fields.find(f=>options.some(q=>q instanceof RegExp?q.test(norm(f.name)):norm(f.name)===norm(q)))?.values?.[0]||'').trim();
@@ -62,7 +61,6 @@ function convert(lead,cfg,test=false){
  const phone=phoneRaw.replace(/\D/g,'').replace(/^0082/,'82').replace(/^820?1/,'01');
  check(/^(010\d{8}|01[16789]\d{7,8})$/.test(phone),'CHECK_PHONE');
  const area=get('region','installation_region','kcc_region',/설치.*지역|시공.*지역/);
- if(test)check(name==='연동테스트'&&phone==='01000000000'&&area.includes('자동연동테스트'),'FORM_OR_ID');
  const region=regionOf(area);
  const rawSize=get('size','kcc_size','housing_size',/몇평|희망평형/);
  const when=get('timing','kcc_timing','window_timing',/언제|교체시기/);
@@ -80,8 +78,8 @@ function convert(lead,cfg,test=false){
  return {name,phone,region,size,purpose:a.purpose,product:'창호',programType:'greenhome',privacyAgreed:true,
   consentVersion:'gh60-20261213-v1',
   requestId:createHash('sha256').update('kcc-meta:'+cfg.form+':'+lid).digest('hex').slice(0,32),
-  ch:a.ch,utm_source:'instagram',utm_medium:'instant_form',utm_campaign:a.campaign,
-  utm_content:a.tag,utm_term:['교체 '+displayTiming,norm(rawSize)==='40평이상'?'40평 이상':'',area.replace(/[^가-힣 ]/g,'').trim().slice(0,24)].filter(Boolean).join(' | '),
+  ch:a.ch,utm_source:'instagram',utm_medium:'instant_form',utm_campaign:String(a.campaign||'').replace(/(^|\|\s*)\d{1,3}\s+/,'$1'),
+  utm_content:String(a.tag||'').replace(/^ig\d+_/,'ig_'),utm_term:['교체 '+displayTiming,norm(rawSize)==='40평이상'?'40평 이상':'',area.replace(/[^가-힣 ]/g,'').trim().slice(0,24)].filter(Boolean).join(' | '),
   scope:a.purpose==='measure'?'[그린홈 60] 무료 방문 실측 상담':'[그린홈 60] 월 납입금 및 할인 상담'};
 }
 async function submit(body,request=fetch){
@@ -157,10 +155,11 @@ export function GET(request) {
 }
 
 async function transferLead(id, cfg) {
-  if (id === process.env.KCC_IG_RECOVERED_ID || id === process.env.KCC_IG_TEST_ID) return;
+  if (id === process.env.KCC_IG_RECOVERED_ID) return;
   const fields = 'id,created_time,form_id,ad_id,field_data,custom_disclaimer_responses';
   const lead = await fetchMeta(id, {fields}, cfg);
   check(lead.id === id && Date.parse(lead.created_time) >= cfg.since, 'FORM_OR_ID');
+  if (!lead.ad_id) return;
   await submit(convert(lead, cfg));
 }
 
@@ -212,7 +211,7 @@ const leadFields='id,created_time,form_id,ad_id,field_data,custom_disclaimer_res
 const pendingReason=e=>/^(GRAPH_|CRM_|STORE_|CHECK_|FORM_|VERIFY_|CONSENT_|UNKNOWN_AD)[A-Z0-9_]*$/.test(e?.message||'')?e.message:'NETWORK_OR_FORMAT';
 
 async function reconcile(cfg) {
-  const stats={seen:0,created:0,replayed:0,recovered:0,tests:0,pending:0};
+  const stats={seen:0,created:0,replayed:0,recovered:0,pending:0};
   const now=Date.now(), minutes=Math.floor(now/60000);
   // Short overlapping scans plus periodic backfill. The CRM, not local
   // process memory, owns deduplication across parallel/cold executions.
@@ -237,24 +236,12 @@ async function reconcile(cfg) {
           stats.seen++;
           if (created>=since) inRange=true;
           if (id===process.env.KCC_IG_RECOVERED_ID) { stats.recovered++; continue; }
-          const test=id===process.env.KCC_IG_TEST_ID;
-          if (test) {
-            if (created<now-4*3600000) continue;
-            check(!item.ad_id,'FORM_OR_ID');
-          } else {
-            if (!item.ad_id || created<since) continue;
-            check(Object.hasOwn(cfg.ads,String(item.ad_id)),'UNKNOWN_AD');
-          }
+          // Accept only paid leads from the configured ads, never preview submissions.
+          if (!item.ad_id || created<since) continue;
+          check(Object.hasOwn(cfg.ads,String(item.ad_id)),'UNKNOWN_AD');
           const lead=await fetchMeta(id,{fields:leadFields},cfg);
           check(lead.id===id&&Date.parse(lead.created_time)===created&&String(lead.ad_id||'')===String(item.ad_id||''),'FORM_OR_ID');
-          const body=convert(lead,cfg,test);
-          if(test) {
-            body.name='연동테스트 연락금지';
-            body.utm_medium='TEST_ONLY';
-            body.utm_term='자동 연동 테스트 | 실적 제외 | 연락 금지';
-          }
-          const duplicate=await storeIntake(body);
-          if(test) stats.tests++;
+          const duplicate=await storeIntake(convert(lead,cfg));
           if(duplicate) stats.replayed++; else stats.created++;
         } catch (e) {
           stats.pending++;
@@ -272,6 +259,6 @@ async function reconcile(cfg) {
     stats.pending++;
     console.error('ig_poll_failed',pendingReason(e));
   }
-  if(stats.pending||stats.created||stats.tests||minutes%60===0) console.info('ig_poll',JSON.stringify(stats));
+  if(stats.pending||stats.created||minutes%60===0) console.info('ig_poll',JSON.stringify(stats));
   return reply(stats.pending?503:200,stats.pending?'RETRY':'OK');
 }
