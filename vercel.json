@@ -1,4 +1,7 @@
 {
+  "crons": [
+    { "path": "/api/landing/instagram", "schedule": "* * * * *" }
+  ],
   "rewrites": [
     { "source": "/green60b", "destination": "/green60b/index.html" },
     { "source": "/green60b/", "destination": "/green60b/index.html" },
