@@ -1,7 +1,7 @@
 // Instagram instant forms -> the existing GreenHome intake API.
-// No secrets or account identifiers are committed. Inert until the server
-// receives KCC_IG_MAPPING, CONFIRMED_FORM_ID, META_PAGE_TOKEN,
-// META_APP_SECRET and META_VERIFY_TOKEN. Use the raw Web Request body.
+// No secrets or account identifiers are committed. A verified callback can be
+// registered before a page token is issued. Only POST reads lead data, and
+// it remains unavailable until a page token is configured.
 import {createHmac,timingSafeEqual} from 'node:crypto';
 // Lead normalization shared by webhook and polling. PII is never logged.
 import {createHash} from 'node:crypto';
@@ -124,7 +124,7 @@ function settings() {
     since: Date.parse(env.SYNC_FROM || '2026-12-18T00:00:00+09:00')
   };
   const validId = id => typeof id === 'string' && /^\d{5,30}$/.test(id);
-  if (!cfg.token || !cfg.secret || !cfg.verify || cfg.verify.length < 24 ||
+  if (!cfg.secret || !cfg.verify || cfg.verify.length < 24 ||
       !validId(cfg.page) || !validId(cfg.form) || cfg.consentForm !== cfg.form ||
       !Number.isFinite(cfg.since) || !/^v\d+\.\d+$/.test(cfg.version) ||
       !Object.keys(cfg.ads || {}).length || !Object.keys(cfg.ads).every(validId)) {
@@ -157,6 +157,7 @@ async function transferLead(id, cfg) {
 export async function POST(request) {
   let cfg;
   try { cfg = settings(); } catch { return reply(503, 'INACTIVE'); }
+  if (!cfg.token) return reply(503, 'INACTIVE');
   if (Number(request.headers.get('content-length')) > 1048576) return reply(413);
   const raw = Buffer.from(await request.arrayBuffer());
   if (raw.length > 1048576) return reply(413);
