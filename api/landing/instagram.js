@@ -44,13 +44,15 @@ const sizeOf=value=>{
  check(m,'CHECK_SIZE');const n=+m[1];
  return n<20?'20평 미만':n>=50?'50평 이상':String(Math.floor(n/10)*10)+'평대';
 };
-function convert(lead,cfg){
+function convert(lead,cfg,test=false){
  const lid=String(lead.id||'');
  check(/^\d{5,30}$/.test(lid)&&String(lead.form_id)===cfg.form,'FORM_OR_ID');
  check(cfg.consentForm===cfg.form && cfg.form,'VERIFY_CONSENT_FORM');
  const adId=String(lead.ad_id||'');
- check(/^\d{5,30}$/.test(adId)&&Object.hasOwn(cfg.ads,adId),'UNKNOWN_AD');
- const a=cfg.ads[adId];check(a&&/^[a-zA-Z0-9_-]{3,50}$/.test(a.ch)&&['cost','measure'].includes(a.purpose),'UNKNOWN_AD');
+ if(test)check(!adId&&lid===process.env.KCC_IG_TEST_ID,'FORM_OR_ID');
+ else check(/^\d{5,30}$/.test(adId)&&Object.hasOwn(cfg.ads,adId),'UNKNOWN_AD');
+ const a=test?{ch:'ig_test_only',purpose:'cost',tag:'TEST_ONLY',campaign:'연동테스트'}:cfg.ads[adId];
+ check(a&&/^[a-zA-Z0-9_-]{3,50}$/.test(a.ch)&&['cost','measure'].includes(a.purpose),'UNKNOWN_AD');
  const fields=lead.field_data||[];
  const get=(...options)=>String(fields.find(f=>options.some(q=>q instanceof RegExp?q.test(norm(f.name)):norm(f.name)===norm(q)))?.values?.[0]||'').trim();
  const name=get('full_name','name','이름','성명').normalize('NFC');
@@ -60,11 +62,12 @@ function convert(lead,cfg){
  const phone=phoneRaw.replace(/\D/g,'').replace(/^0082/,'82').replace(/^820?1/,'01');
  check(/^(010\d{8}|01[16789]\d{7,8})$/.test(phone),'CHECK_PHONE');
  const area=get('region','installation_region','kcc_region',/설치.*지역|시공.*지역/);
+ if(test)check(name==='연동테스트'&&phone==='01000000000'&&area.includes('자동연동테스트'),'FORM_OR_ID');
  const region=regionOf(area);
  const rawSize=get('size','kcc_size','housing_size',/몇평|희망평형/);
  const when=get('timing','kcc_timing','window_timing',/언제|교체시기/);
  const timing=norm(when);
- check(['가능한한빨리','1개월이내','3개월이내','우선견적만'].includes(timing),'CHECK_TIMING');
+ check(['','가능한한빨리','1개월이내','3개월이내','우선견적만'].includes(timing),'CHECK_TIMING');
  const consent=lead.custom_disclaimer_responses;
  const accepted=x=>['true','1','yes','동의','동의함','동의합니다'].includes(norm(x));
  if(consent?.length)check(consent.every(v=>accepted(v.is_checked)),'CONSENT_DECLINED');
@@ -73,7 +76,7 @@ function convert(lead,cfg){
  // A submitted, explicitly allowlisted form has a required consent checkbox.
  // Optional responses may be missing from Graph. No other form is accepted.
  const size=sizeOf(rawSize);
- const displayTiming={가능한한빨리:'가능한 한 빨리','1개월이내':'1개월 이내','3개월이내':'3개월 이내',우선견적만:'우선 견적만'}[timing];
+ const displayTiming={'':'미선택',가능한한빨리:'가능한 한 빨리','1개월이내':'1개월 이내','3개월이내':'3개월 이내',우선견적만:'우선 견적만'}[timing];
  return {name,phone,region,size,purpose:a.purpose,product:'창호',programType:'greenhome',privacyAgreed:true,
   consentVersion:'gh60-20261213-v1',
   requestId:createHash('sha256').update('kcc-meta:'+cfg.form+':'+lid).digest('hex').slice(0,32),
@@ -141,6 +144,12 @@ export function GET(request) {
   let cfg;
   try { cfg = settings(); } catch { return reply(503, 'INACTIVE'); }
   const p = new URL(request.url).searchParams;
+  if (!p.has('hub.mode') && request.headers.has('authorization')) {
+    const key=process.env.CRON_SECRET;
+    if (!key || key.length<32 || !equals(request.headers.get('authorization'),'Bearer '+key)) return reply(403);
+    if (!cfg.token) return reply(503,'INACTIVE');
+    return reconcile(cfg);
+  }
   if (p.get('hub.mode') !== 'subscribe' ||
       !equals(p.get('hub.verify_token'), cfg.verify)) return reply(403);
   const challenge = p.get('hub.challenge');
@@ -148,6 +157,7 @@ export function GET(request) {
 }
 
 async function transferLead(id, cfg) {
+  if (id === process.env.KCC_IG_RECOVERED_ID || id === process.env.KCC_IG_TEST_ID) return;
   const fields = 'id,created_time,form_id,ad_id,field_data,custom_disclaimer_responses';
   const lead = await fetchMeta(id, {fields}, cfg);
   check(lead.id === id && Date.parse(lead.created_time) >= cfg.since, 'FORM_OR_ID');
@@ -181,4 +191,87 @@ export async function POST(request) {
     }
   }
   return reply(200, 'OK');
+}
+
+// Production-only scheduled pull. Only the configured form can be queried.
+// Keep the existing CRM validation and atomic request ID checks. This job
+// registers contacts only: no extra SMS, partner alerts or marketing opt-in.
+async function storeIntake(body) {
+  const [{handleGreenHome},{api},{convexClient:client}] = await Promise.all([
+    import('../_lib/greenHome60.js'), import('../../convex/_generated/api.js'), import('../_lib/authHelper.js')
+  ]);
+  const res={setHeader(){},status(n){this.code=n;return this},json(data){return data}};
+  const noMessage=async()=>{};
+  const rec=await handleGreenHome(body,res,{api,client,sendCustomerReceiptNotification:noMessage,notifyNewCustomer:noMessage});
+  check([200,201].includes(res.code)&&rec?.success===true&&rec.persisted===true&&rec.programType==='greenhome'&&
+    Number.isSafeInteger(rec.receiptId)&&rec.receiptId>0&&typeof rec.alreadySubmitted==='boolean','STORE_UNCONFIRMED');
+  return rec.alreadySubmitted;
+}
+
+const leadFields='id,created_time,form_id,ad_id,field_data,custom_disclaimer_responses';
+const pendingReason=e=>/^(GRAPH_|CRM_|STORE_|CHECK_|FORM_|VERIFY_|CONSENT_|UNKNOWN_AD)[A-Z0-9_]*$/.test(e?.message||'')?e.message:'NETWORK_OR_FORMAT';
+
+async function reconcile(cfg) {
+  const stats={seen:0,created:0,replayed:0,recovered:0,tests:0,pending:0};
+  const now=Date.now(), minutes=Math.floor(now/60000);
+  // Short overlapping scans plus periodic backfill. The CRM, not local
+  // process memory, owns deduplication across parallel/cold executions.
+  const since=Math.max(cfg.since,now-(minutes%60===0?10080:minutes%10===0?1440:5)*60000);
+  const seen=new Set();
+  let after, more=false;
+  try {
+    for (let page=0;page<10;page++) {
+      const params={fields:'id,created_time,form_id,ad_id',limit:'50'};
+      if (after) params.after=after;
+      const list=await fetchMeta(cfg.form+'/leads',params,cfg);
+      check(Array.isArray(list.data),'GRAPH_FORMAT');
+      let inRange=false;
+      for (const item of list.data) {
+        try {
+          const id=item.id;
+          check(typeof id==='string'&&/^\d{5,30}$/.test(id)&&item.form_id===cfg.form,'FORM_OR_ID');
+          const created=Date.parse(item.created_time);
+          check(Number.isFinite(created),'GRAPH_FORMAT');
+          if (created<cfg.since||seen.has(id)) continue;
+          seen.add(id);
+          stats.seen++;
+          if (created>=since) inRange=true;
+          if (id===process.env.KCC_IG_RECOVERED_ID) { stats.recovered++; continue; }
+          const test=id===process.env.KCC_IG_TEST_ID;
+          if (test) {
+            if (created<now-4*3600000) continue;
+            check(!item.ad_id,'FORM_OR_ID');
+          } else {
+            if (!item.ad_id || created<since) continue;
+            check(Object.hasOwn(cfg.ads,String(item.ad_id)),'UNKNOWN_AD');
+          }
+          const lead=await fetchMeta(id,{fields:leadFields},cfg);
+          check(lead.id===id&&Date.parse(lead.created_time)===created&&String(lead.ad_id||'')===String(item.ad_id||''),'FORM_OR_ID');
+          const body=convert(lead,cfg,test);
+          if(test) {
+            body.name='연동테스트 연락금지';
+            body.utm_medium='TEST_ONLY';
+            body.utm_term='자동 연동 테스트 | 실적 제외 | 연락 금지';
+          }
+          const duplicate=await storeIntake(body);
+          if(test) stats.tests++;
+          if(duplicate) stats.replayed++; else stats.created++;
+        } catch (e) {
+          stats.pending++;
+          console.error('ig_lead_pending',pendingReason(e));
+        }
+      }
+      more=!!list.paging?.next && (inRange || minutes%60===0);
+      if (!more) break;
+      const cursor=list.paging.cursors?.after;
+      check(typeof cursor==='string'&&cursor.length>0&&cursor!==after,'GRAPH_CURSOR');
+      after=cursor;
+    }
+    check(!more,'GRAPH_PAGE_LIMIT');
+  } catch (e) {
+    stats.pending++;
+    console.error('ig_poll_failed',pendingReason(e));
+  }
+  if(stats.pending||stats.created||stats.tests||minutes%60===0) console.info('ig_poll',JSON.stringify(stats));
+  return reply(stats.pending?503:200,stats.pending?'RETRY':'OK');
 }
