@@ -1,10 +1,15 @@
 // Instagram instant forms -> the existing GreenHome intake API.
-// No secrets or account identifiers are committed. A verified callback can be
-// registered before a page token is issued. Only POST reads lead data, and
-// it remains unavailable until a page token is configured.
+// Lead data is fetched only for an authenticated scheduled pull or signed callback.
+// Operational SMS alerts are sent separately to the designated CRM owner.
 import {createHmac,timingSafeEqual} from 'node:crypto';
 // Lead normalization shared by webhook and polling. PII is never logged.
 import {createHash} from 'node:crypto';
+import { randomUUID } from 'node:crypto';
+import {
+  dispatchMessage, getMessagingChannelStatus, resolveMessagingConfig
+} from '../../server/utils/messagingService.js';
+
+
 const regionMap = {
  서울:'서울특별시',부산:'부산광역시',대구:'대구광역시',인천:'인천광역시',광주:'광주광역시',대전:'대전광역시',울산:'울산광역시',세종:'세종특별자치시',경기:'경기도',강원:'강원특별자치도',충북:'충청북도',충남:'충청남도',전북:'전북특별자치도',전남:'전라남도',경북:'경상북도',경남:'경상남도',제주:'제주특별자치도'};
 const norm = s=>String(s??'').normalize('NFKC').replace(/[\s_.,:!?()·\-\/]+/gu,'').toLowerCase();
@@ -138,16 +143,34 @@ const reply = (status, body = '') => new Response(body, {
   status, headers: {'Cache-Control': 'private, no-store', 'Content-Type': 'text/plain; charset=utf-8'}
 });
 
-export function GET(request) {
-  let cfg;
-  try { cfg = settings(); } catch { return reply(503, 'INACTIVE'); }
+// Preserve the lead result even if the separate notification path fails.
+async function reportSync(reason = '', fullScan = false) {
+  if (process.env.VERCEL_ENV !== 'production') return;
+  try {
+    const [{api},{convexClient:client,isProductionEnv}] = await Promise.all([
+      import('../../convex/_generated/api.js'),
+      import('../_lib/authHelper.js')
+    ]);
+    if (isProductionEnv()) await syncAlert({client, api, reason, fullScan});
+  } catch {
+    console.error('ig_sync_sms unavailable INTERNAL');
+  }
+}
+
+export async function GET(request) {
   const p = new URL(request.url).searchParams;
-  if (!p.has('hub.mode') && request.headers.has('authorization')) {
+  const scheduled = !p.has('hub.mode') && request.headers.has('authorization');
+  if (scheduled) {
     const key=process.env.CRON_SECRET;
     if (!key || key.length<32 || !equals(request.headers.get('authorization'),'Bearer '+key)) return reply(403);
-    if (!cfg.token) return reply(503,'INACTIVE');
-    return reconcile(cfg);
   }
+  let cfg;
+  try { cfg = settings(); } catch { cfg = null; }
+  if (!cfg || (scheduled && !cfg.token)) {
+    if (scheduled) await reportSync('INACTIVE');
+    return reply(503, 'INACTIVE');
+  }
+  if (scheduled) return reconcile(cfg);
   if (p.get('hub.mode') !== 'subscribe' ||
       !equals(p.get('hub.verify_token'), cfg.verify)) return reply(403);
   const challenge = p.get('hub.challenge');
@@ -186,6 +209,7 @@ export async function POST(request) {
         const reason = err.reason?.message || '';
         console.error('ig_lead_pending', /^(GRAPH_|CRM_|STORE_|CHECK_|FORM_|VERIFY_|CONSENT_|UNKNOWN_AD)[A-Z0-9_]*$/.test(reason) ? reason : 'NETWORK_OR_FORMAT');
       }
+      await reportSync(pendingReason(errors[0].reason));
       return reply(503, 'RETRY');
     }
   }
@@ -217,7 +241,7 @@ async function reconcile(cfg) {
   // process memory, owns deduplication across parallel/cold executions.
   const since=Math.max(cfg.since,now-(minutes%60===0?10080:minutes%10===0?1440:5)*60000);
   const seen=new Set();
-  let after, more=false;
+  let after, more=false, issue='';
   try {
     for (let page=0;page<10;page++) {
       const params={fields:'id,created_time,form_id,ad_id',limit:'50'};
@@ -245,6 +269,7 @@ async function reconcile(cfg) {
           if(duplicate) stats.replayed++; else stats.created++;
         } catch (e) {
           stats.pending++;
+          issue ||= pendingReason(e);
           console.error('ig_lead_pending',pendingReason(e));
         }
       }
@@ -257,8 +282,96 @@ async function reconcile(cfg) {
     check(!more,'GRAPH_PAGE_LIMIT');
   } catch (e) {
     stats.pending++;
-    console.error('ig_poll_failed',pendingReason(e));
+    issue = pendingReason(e);
+    console.error('ig_poll_failed',issue);
   }
   if(stats.pending||stats.created||minutes%60===0) console.info('ig_poll',JSON.stringify(stats));
+  await reportSync(issue, minutes%60===0);
   return reply(stats.pending?503:200,stats.pending?'RETRY':'OK');
+}
+
+// Operational messages use the existing phone bridge. Never fan out to staff
+// or use a phone number, error text or name supplied by a lead.
+const KEY = 'ig_sync_incident_v1';
+const MINUTE = 60_000;
+let checkedAt = 0;
+
+async function destination(client, api) {
+  const [owner, cfg] = await Promise.all([
+    client.query(api.auth.getUserByUsername, {username: 'admin'}),
+    resolveMessagingConfig(client, api)
+  ]);
+  const phone = String(owner?.phone || '').replace(/\D/g, '').replace(/^820?10/, '010');
+  if (owner?.username !== 'admin' || owner.active !== true ||
+      owner.role !== 'hq_admin' || !/^010\d{8}$/.test(phone)) return {error: 'OWNER'};
+  if (cfg.smsProvider !== 'phone_bridge' || !getMessagingChannelStatus(cfg).smsReady)
+    return {error: 'BRIDGE'};
+  return {phone, cfg};
+}
+
+function reasonLabel(reason) {
+  if (reason === 'INACTIVE') return '설정 확인';
+  if (reason.startsWith('GRAPH_')) return '메타 조회 실패';
+  if (reason === 'UNKNOWN_AD') return '광고 연결 확인';
+  if (/^(CHECK_|FORM_|CONSENT_|VERIFY_)/.test(reason)) return '양식 확인';
+  if (/^(STORE_|CRM_)/.test(reason)) return '고객 저장 확인';
+  return '통신 오류';
+}
+
+// Called only for an authenticated scheduled pull or a verified webhook.
+// Keep a single incident across cold starts. No CRM customer data is stored.
+async function syncAlert({client, api, reason = '', fullScan = false, now = Date.now()}) {
+  const read = async () => {
+    const item = await client.query(api.settings.getSetting, {key: KEY});
+    return item?.value ? JSON.parse(item.value) : {};
+  };
+  const save = state => client.mutation(api.settings.setSetting, {
+    key: KEY, value: JSON.stringify(state)
+  });
+  const state = await read();
+  if (!reason) {
+    // A short scan can skip a lead that failed validation. Wait for a full
+    // successful reconciliation before declaring that incident resolved.
+    if (state.open && (!state.requiresScan || fullScan) && !state.claim) {
+      await save({open: false, lastSent: state.lastSent || 0});
+      console.info('ig_sync_sms resolved');
+    }
+    if (!checkedAt || now - checkedAt >= 60 * MINUTE) {
+      const dest = await destination(client, api);
+      if (dest.error) console.error('ig_sync_sms unavailable', dest.error);
+      else console.info('ig_sync_sms ready owner_only phone_bridge');
+      checkedAt = now;
+    }
+    return;
+  }
+  if ((state.open && state.queued) || state.retryAt > now) return;
+  // A brief flap must not flood the recipient. A sustained new failure
+  // will be re-evaluated by the next scheduled pull.
+  if (state.lastSent && now - state.lastSent < 5 * MINUTE) return;
+  const dest = await destination(client, api);
+  if (dest.error) {
+    console.error('ig_sync_sms unavailable', dest.error);
+    return;
+  }
+  const incident = {
+    open: true, requiresScan: /^(CHECK_|FORM_|CONSENT_|VERIFY_|UNKNOWN_AD|STORE_|CRM_)/.test(reason),
+    lastSent: state.lastSent || 0
+  };
+  // Reserve before enqueue. If the process exits, a later pull can retry.
+  const claim = randomUUID();
+  await save({...incident, claim, retryAt: now + 2 * MINUTE});
+  if ((await read()).claim !== claim) return;
+  const kst = new Date(now + 9 * 60 * MINUTE).toISOString().slice(5,16).replace('T',' ');
+  const sent = await dispatchMessage(dest.cfg, {
+    channel: 'sms', to: dest.phone, recipientName: '대표', sentBy: '시스템자동알림',
+    quoteType: '인스타 상담 연동 오류',
+    message: '[KCC] ' + kst + ' 인스타 상담 연동 오류. ' + reasonLabel(reason) + '. 접수 확인 필요'
+  }, {convexClient: client, api});
+  if (!sent?.ok || sent.simulated || !sent.raw?.outboxId) {
+    console.error('ig_sync_sms enqueue_failed');
+    await save({...incident, retryAt: now + MINUTE});
+    return;
+  }
+  await save({...incident, queued: true, lastSent: now});
+  console.info('ig_sync_sms queued owner_only');
 }
